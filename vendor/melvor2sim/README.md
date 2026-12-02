@@ -648,6 +648,10 @@ If the in-game panel stops appearing after an update, run
 
 Generated (git-ignored): `data/raw/`, `data/tables/`, `data/save/`, `data/calc/`.
 
+## Idle Atlas integration changes
+
+`calculator.py` and `planner.py` include a local extension used by the parent app: unlimited GP shop orders with item costs are modeled as gated conversion steps, and route stages check their GP spend against the available balance. Preserve this extension when updating the vendored simulator.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

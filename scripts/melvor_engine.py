@@ -7,6 +7,7 @@ Supports:
 """
 import argparse
 import contextlib
+import copy
 import csv
 import io
 import json
@@ -297,50 +298,61 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
     if actions_path.exists():
         raw_actions = json.loads(actions_path.read_text(encoding="utf-8"))
 
-    # Pull live computed chain rows / rates from world or calculator
+    # Compute exact, sustainable chains for currently unlocked and future actions.
     live_by_key = {}
-    try:
-        # Check if world.game or world already exposes computed rates
-        world_rates = getattr(world, "rates", None)
-        if isinstance(world_rates, dict):
-            live_by_key.update(world_rates)
-    except Exception as ex:
-        warnings.append(f"world.rates inspection warning: {ex}")
-
-    # Also compute chain-solved GP/hr & XP/hr directly via calculator if not present
     chain_rows_by_key = {}
+    future_chain_rows_by_key = {}
+    reqs = None
     try:
         import calculator  # type: ignore
 
         state = world.state
         bonuses = getattr(world, "bonuses", None)
-        reqs = getattr(world, "reqs", None) or calculator.Requirements(state)
+        reqs = calculator.Requirements(state)
         if bonuses is not None:
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                rates = live_by_key
-                if not rates:
-                    rate_result = calculator.action_rates(raw_actions, state, bonuses, reqs)
-                    rates = rate_result[0] if isinstance(rate_result, tuple) else rate_result
-                if isinstance(rates, dict):
-                    live_by_key = rates
-                    gold_key = next(
-                        (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
-                        "GP",
-                    )
-                    sources = calculator.zero_time_sources(reqs, gold_key, rates=rates)
+            with contextlib.redirect_stdout(io.StringIO()):
+                current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs)
+                live_by_key = current_rates
+                gold_key = next(
+                    (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
+                    "GP",
+                )
+                item_name = {iid: world.name(iid) for iid in world.items}
+                price = {iid: world.price(iid) for iid in world.items}
+
+                def chain_rows(rates, requirements, action_state):
+                    # Farmed/passive produce is finite and takes real growth time; don't treat it as a free,
+                    # unlimited ingredient in a sustained gold rate.
+                    sources = calculator.zero_time_sources(requirements, gold_key, rates=rates)
                     best = calculator.solve_chains(rates, sources)
-                    item_name = {v["rawId"]: v["name"] for v in items_catalog.values()}
-                    price = {v["rawId"]: v["sell"] for v in items_catalog.values()}
-                    for key in rates.keys():
-                        try:
-                            row = calculator.chain_row(key, rates, best, sources, item_name, price, gold_key, state=state)
-                            if row:
-                                chain_rows_by_key[key] = row
-                        except Exception:
-                            pass
+                    if calculator.drop_unsourced_supplies(rates, best):
+                        best = calculator.solve_chains(rates, sources)
+                    rows = {}
+                    for key, rate in rates.items():
+                        if rate.get("converter"):
+                            continue
+                        row, _ = calculator.chain_row(
+                            key, rates, best, sources, item_name, price, gold_key, state=action_state
+                        )
+                        if row:
+                            rows[key] = row
+                    return rows
+
+                chain_rows_by_key = chain_rows(current_rates, reqs, state)
+
+                planner_module = sys.modules[world.planner.__class__.__module__]
+                max_level = planner_module.MAX_LEVEL
+                future_state = copy.deepcopy(state)
+                future_xp = planner_module.XP[max_level]
+                for skill_info in future_state.get("skills", {}).values():
+                    skill_info["level"] = max_level
+                    skill_info["xp"] = max(float(skill_info.get("xp", 0) or 0), float(future_xp))
+                future_reqs = calculator.Requirements(future_state)
+                future_reqs.assume_unlocks = True
+                future_rates, _, _ = calculator.action_rates(raw_actions, future_state, bonuses, future_reqs)
+                future_chain_rows_by_key = chain_rows(future_rates, future_reqs, future_state)
     except Exception as ex:
-        warnings.append(f"calculator chain_row enrichment note: {ex}")
+        warnings.append(f"calculator chain-row enrichment note: {ex}")
 
     # Also try world.game.view('best_gp') / ('best_xp') if available on sim_server.World
     game_views = {}
@@ -405,8 +417,15 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
             live_gp_hr = extract_field(chain_row, "gp_hr", "gp_per_hr", "net_gp_hr")
         if live_xp_hr is None and live_interval > 0 and live_xp > 0:
             live_xp_hr = (live_xp / live_interval) * 3600.0
-        if live_gp_hr is None and output_item and output_item in items_catalog and live_interval > 0:
-            live_gp_hr = (items_catalog[output_item]["sell"] * output_qty / live_interval) * 3600.0
+
+        future_chain_row = next(
+            (future_chain_rows_by_key[k] for k in key_candidates if k in future_chain_rows_by_key), None
+        )
+        future_gp_hr = (
+            extract_field(future_chain_row, "gp_hr", "gp_per_hr", "net_gp_hr")
+            if isinstance(future_chain_row, dict)
+            else None
+        )
 
         risk_damage = None
         raw_extra = extract_field(act, "raw_extra", default={}) or {}
@@ -418,8 +437,14 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
                 (extract_field(obstacle, "damage", default=0) or 0 for obstacle in obstacles if isinstance(obstacle, dict)),
                 default=0,
             )
+        unlock_requirements = []
         try:
-            unlocked = bool(reqs.action(act)[0]) if reqs is not None else False
+            if reqs is not None:
+                is_unlocked, missing, unknown = reqs.action(act)
+                unlocked = bool(is_unlocked)
+                unlock_requirements = list(dict.fromkeys(missing + unknown))
+            else:
+                unlocked = False
         except Exception:
             unlocked = False
         # The rate calculator only emits rows for actions that passed its
@@ -444,7 +469,9 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
             "riskDamage": float(risk_damage) if isinstance(risk_damage, (int, float)) and risk_damage > 0 else None,
             "liveXpHr": round(float(live_xp_hr), 2) if isinstance(live_xp_hr, (int, float)) else None,
             "liveGpHr": round(float(live_gp_hr), 2) if isinstance(live_gp_hr, (int, float)) else None,
+            "futureGpHr": round(float(future_gp_hr), 2) if isinstance(future_gp_hr, (int, float)) else None,
             "unlocked": unlocked,
+            "unlockRequirements": unlock_requirements,
         })
 
     return out_actions
@@ -715,7 +742,16 @@ def cmd_safety(save_path: Path, target_id: str, food_id: str = "") -> dict:
     }
 
 
-def normalize_plan_result(res: dict, skill: str, target: int, current_level: int, current_xp: float) -> dict:
+def normalize_plan_result(
+    res: dict,
+    skill: str,
+    target: int,
+    current_level: int,
+    current_xp: float,
+    bank_by_name: dict | None = None,
+    requirements_by_action: dict | None = None,
+    passive_sources_by_action: dict | None = None,
+) -> dict:
     """Normalize melvor2sim Planner.plan() output into a stable React schema."""
     if not isinstance(res, dict):
         return {"ok": False, "error": "Unexpected plan output"}
@@ -736,6 +772,19 @@ def normalize_plan_result(res: dict, skill: str, target: int, current_level: int
                 0,
             )
         return value
+
+    bank_by_name = bank_by_name or {}
+    requirements_by_action = requirements_by_action or {}
+    passive_sources_by_action = passive_sources_by_action or {}
+
+    def numeric_items(value):
+        if not isinstance(value, dict):
+            return {}
+        return {
+            str(name): float(qty)
+            for name, qty in value.items()
+            if isinstance(qty, (int, float)) and qty > 0
+        }
 
     for st in raw_steps:
         if not isinstance(st, dict):
@@ -770,30 +819,65 @@ def normalize_plan_result(res: dict, skill: str, target: int, current_level: int
         if xp_hr is None and xp_gain is not None and hrs > 0:
             xp_hr = float(xp_gain) / hrs
 
-        actions_cnt = extract_field(st, "actions", "count", "n", "qty", "completions", default=0)
+        actions_cnt = extract_field(st, "actions", "count", "n", "qty", "completions")
         name = extract_field(st, "name", "action_name", "label", "action", "title", default="Action")
 
         # Optional multi-step chain breakdown (e.g. mine -> smelt -> smith)
         chain_items = []
         raw_chain = extract_field(st, "chain", "substeps", "breakdown", "tasks", "items", default=[])
+        resource_needs = {}
+        from_bank = numeric_items(extract_field(st, "from_bank", "fromBank", default={}))
+        bought = numeric_items(extract_field(st, "bought", "shop_items", default={}))
+        passive = numeric_items(extract_field(st, "passive", "passive_sources", default={}))
+        bought_by_name = {name.casefold(): qty for name, qty in bought.items()}
+        for source in (from_bank, bought, passive):
+            for item_name, qty in source.items():
+                resource_needs[item_name] = resource_needs.get(item_name, 0.0) + qty
+
         if isinstance(raw_chain, list):
             for c in raw_chain:
                 if isinstance(c, dict):
                     cname = extract_field(c, "name", "action", "label", "item", default="")
-                    cqty = extract_field(c, "count", "actions", "qty", "n", "made")
+                    cqty = extract_field(c, "count", "actions", "qty", "n", "times", "made")
                     chrs = extract_field(c, "hours", "time_h")
                     if chrs is None and extract_field(c, "ms") is not None:
                         chrs = float(extract_field(c, "ms")) / 3600000.0
                     cskill = extract_field(c, "skill", default="")
+                    makes = numeric_items(extract_field(c, "makes", default={}))
+                    is_final = bool(extract_field(c, "final", default=False))
                     if cname:
                         chain_items.append({
                             "name": str(cname),
                             "skill": short_id(cskill) if cskill else "",
                             "count": float(cqty) if isinstance(cqty, (int, float)) else None,
                             "hours": float(chrs) if isinstance(chrs, (int, float)) else None,
+                            "makes": makes,
+                            "final": is_final,
+                            "requirements": extract_field(c, "requirements", default=[]) or [],
                         })
+                    if not is_final:
+                        for item_name, qty in makes.items():
+                            resource_needs[item_name] = resource_needs.get(item_name, 0.0) + qty
                 elif isinstance(c, str):
                     chain_items.append({"name": c, "skill": "", "count": None, "hours": None})
+
+        if actions_cnt is None:
+            actions_cnt = sum(
+                c["count"] or 0 for c in chain_items if c.get("final")
+            )
+        action_key = str(extract_field(st, "key", "action_key", default="") or "")
+        resources = [
+            {
+                "name": item_name,
+                "required": qty,
+                "inBank": float(bank_by_name.get(item_name.casefold(), 0) or 0),
+                "plannedFromBank": float(from_bank.get(item_name, 0) or 0),
+                "boughtFromShop": float(bought_by_name.get(item_name.casefold(), 0) or 0),
+                "fromPassive": float(passive.get(item_name, 0) or 0),
+                "shortfall": max(0.0, qty - float(bank_by_name.get(item_name.casefold(), 0) or 0)),
+            }
+            for item_name, qty in sorted(resource_needs.items(), key=lambda item: -item[1])
+        ]
 
         stages.append({
             "fromLvl": int(from_lvl) if isinstance(from_lvl, (int, float)) else current_level,
@@ -804,7 +888,13 @@ def normalize_plan_result(res: dict, skill: str, target: int, current_level: int
             "hours": hrs,
             "xpHr": float(xp_hr or 0.0),
             "gpHr": float(extract_field(st, "gp_hr", "gp_per_hr", default=0) or 0),
+            "shopGpSpent": float(extract_field(st, "gp_spent", "shop_gp_spent", default=0) or 0),
             "chain": chain_items,
+            "resources": resources,
+            "fromBank": from_bank,
+            "bought": bought,
+            "passiveSources": passive_sources_by_action.get(action_key, []),
+            "requires": requirements_by_action.get(action_key, []),
             "note": str(extract_field(st, "note", "reason", "unlock", default="") or ""),
         })
 
@@ -878,6 +968,8 @@ def normalize_plan_result(res: dict, skill: str, target: int, current_level: int
         "stages": stages,
         "otherSkills": other_skills,
         "products": products[:25],
+        "reachedLevel": int(extract_field(res, "reached", default=target) or current_level),
+        "stuck": str(res["stuck"]) if res.get("stuck") else None,
         "rawKeys": list(res.keys()),
     }
 
@@ -992,7 +1084,124 @@ def cmd_plan(save_path: Path, skill: str, target: int, mode: str):
     cur_lvl = int(sk_info.get("level", 1)) if isinstance(sk_info, dict) else 1
     cur_xp = float(sk_info.get("xp", 0)) if isinstance(sk_info, dict) else 0.0
 
-    return normalize_plan_result(res, short_id(matched_skill), int(target), cur_lvl, cur_xp)
+    normalized_skill = short_id(matched_skill)
+    bank_by_name = {
+        world.name(item_id).casefold(): float(qty)
+        for item_id, qty in (state.get("bank") or {}).items()
+    }
+    available_plan = normalize_plan_result(
+        res, normalized_skill, int(target), cur_lvl, cur_xp, bank_by_name=bank_by_name
+    )
+
+    future_plan = None
+    if normalized_skill.casefold() not in combat_skills and not res.get("error"):
+        try:
+            import calculator  # type: ignore
+
+            future_world = copy.copy(world)
+            future_state = copy.deepcopy(state)
+            planner_module = sys.modules[world.planner.__class__.__module__]
+            future_level = planner_module.MAX_LEVEL
+            future_xp = planner_module.XP[future_level]
+            for key, info in future_state.get("skills", {}).items():
+                if short_id(key).casefold() == normalized_skill.casefold():
+                    continue
+                info["level"] = future_level
+                info["xp"] = max(float(info.get("xp", 0) or 0), float(future_xp))
+
+            future_world.state = future_state
+            future_planner = world.planner.__class__(future_world)
+            future_planner.reqs.assume_unlocks = True
+            future_result = future_planner.plan(
+                matched_skill,
+                int(target),
+                no_shop=no_shop,
+                use_bank=use_bank,
+            )
+
+            current_requirements = calculator.Requirements(state)
+            unmet_by_action = {}
+            for action in future_planner.actions:
+                _, missing, unknown = current_requirements.action(action)
+                own_level_requirement = f"{action['skill']} {action['level_req']}"
+                requirements = list(dict.fromkeys(missing + unknown))
+                if action["skill"].casefold() == normalized_skill.casefold():
+                    requirements = [r for r in requirements if r != own_level_requirement]
+                if requirements:
+                    unmet_by_action[action["key"]] = requirements
+
+            # Show passive products that a future route relies on, along with what the save
+            # would still need to unlock before those products are available.
+            future_planner.reqs.state = future_state
+            future_planner.rates.state, future_planner.rates.reqs = future_state, future_planner.reqs
+            future_rates, future_passive, _ = calculator.action_rates(
+                future_planner.actions, future_state, world.bonuses, future_planner.reqs, future_planner.rates
+            )
+            future_sources = calculator.zero_time_sources(
+                future_planner.reqs,
+                "MelvorBase:GoldPieces",
+                no_shop,
+                future_passive,
+                rates=future_rates,
+            )
+            passive_by_item = {}
+            for source in future_passive:
+                for output in source.get("outputs", []):
+                    if future_sources.get(output["item"], (None,))[0] == "passive":
+                        passive_by_item[output["item"]] = source
+
+            passive_sources_by_action = {}
+            enemies = calculator.objects("Enemy")
+            for action in future_planner.actions:
+                for ingredient in action.get("inputs", []):
+                    source = passive_by_item.get(ingredient["item"])
+                    if not source:
+                        continue
+                    _, missing, unknown = current_requirements.action(source)
+                    requirements = list(dict.fromkeys(missing + unknown))
+                    if not requirements:
+                        continue
+                    readable_requirements = []
+                    for requirement in requirements:
+                        if requirement.startswith("EnemyTasksCompleted "):
+                            enemy_id = requirement.split(" ", 2)[1]
+                            enemy = enemies.get(f"MelvorBase:{enemy_id}", {})
+                            enemy_name = extract_field(enemy, "DisplayName", "Name", default=enemy_id)
+                            requirement = f"complete the {enemy_name} enemy task"
+                        readable_requirements.append(requirement)
+                    source_details = {
+                        "item": world.name(ingredient["item"]),
+                        "source": f"{source['name']} ({source['skill']})",
+                        "requirements": readable_requirements,
+                    }
+                    details = passive_sources_by_action.setdefault(action["key"], [])
+                    if source_details not in details:
+                        details.append(source_details)
+
+            future_plan = normalize_plan_result(
+                future_result,
+                normalized_skill,
+                int(target),
+                cur_lvl,
+                cur_xp,
+                bank_by_name=bank_by_name,
+                requirements_by_action=unmet_by_action,
+                passive_sources_by_action=passive_sources_by_action,
+            )
+            future_plan["assumptions"] = (
+                f"Assumes other skills are level {future_level} and unmet action unlocks are completed. "
+                "Rates retain bonuses active in this save; stage requirements show current gaps."
+            )
+        except Exception as ex:
+            future_plan = {"ok": False, "error": f"Future unlock estimate unavailable: {ex}"}
+
+    return {
+        "ok": True,
+        "skill": normalized_skill,
+        "targetLevel": int(target),
+        "availablePlan": available_plan,
+        "futurePlan": future_plan,
+    }
 
 
 def main():

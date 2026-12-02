@@ -347,6 +347,7 @@ class Planner:
             if src == "shop":
                 acc["bought"][inp] = acc["bought"].get(inp, 0.0) + q
             elif src == "passive":
+                acc["passive"][inp] = acc["passive"].get(inp, 0.0) + q
                 continue
             elif src is None or depth > 12:
                 return False
@@ -360,7 +361,17 @@ class Planner:
         acc["steps"][key] = acc["steps"].get(key, 0.0) + count
         return True
 
-    def _level_with_stock(self, key, need, skill, inv, rates, best):
+    @staticmethod
+    def _shop_gp_spent(acc, rates, sources, gold):
+        direct = sum(q * sources[item][1] for item, q in acc["bought"].items())
+        purchases = sum(
+            -rates[key].get("currency", {}).get(gold, 0.0) * count
+            for key, count in acc["steps"].items()
+            if rates[key].get("shop_purchase")
+        )
+        return direct + purchases
+
+    def _level_with_stock(self, key, need, skill, inv, rates, best, sources, gold_available=None):
         """Fewest completions of `key` that earn `need` XP in `skill`, given the stock. Ingredients already in
         stock skip their own steps, so XP per completion varies; found by bisection (XP rises with completions)."""
         own = rates[key]["xp_split"].get(skill, 0.0)
@@ -368,12 +379,15 @@ class Planner:
             return None
 
         def run(count):
-            acc = {"steps": {}, "bought": {}, "stock": {}}
+            acc = {"steps": {}, "bought": {}, "passive": {}, "stock": {}}
             stock = dict(inv)
             if not self._draw(key, count, stock, rates, best, acc):
                 return None
+            gp_spent = self._shop_gp_spent(acc, rates, sources, NS + "GoldPieces")
+            if gold_available is not None and gp_spent > gold_available + 1e-6:
+                return None
             gained = sum(c * rates[k]["xp_split"].get(skill, 0.0) for k, c in acc["steps"].items())
-            return gained, acc, stock
+            return gained, acc, stock, gp_spent
 
         lo, hi = 0.0, need / own
         if run(hi) is None:
@@ -384,9 +398,9 @@ class Planner:
                 hi = mid
             else:
                 lo = mid
-        gained, acc, stock = run(hi)
+        gained, acc, stock, gp_spent = run(hi)
         ms = sum(c * rates[k]["ms"] for k, c in acc["steps"].items())
-        return {"key": key, "count": hi, "ms": ms, "acc": acc, "stock": stock}
+        return {"key": key, "count": hi, "ms": ms, "acc": acc, "stock": stock, "gp_spent": gp_spent}
 
     def _plan_with_bank(self, skill, target, no_shop, focus):
         w = self.w
@@ -394,6 +408,7 @@ class Planner:
         gold = NS + "GoldPieces"
         start_levels = self._levels(xp)
         inv = {k: float(v) for k, v in (w.state.get("bank") or {}).items()}
+        gp_available = float((w.state.get("currencies") or {}).get("GoldPieces", 0) or 0)
         steps = []
         for lvl in range(cur, target):
             st = self._state_at(xp)
@@ -406,11 +421,14 @@ class Planner:
                 best = calc.solve_chains(rates, sources)
             need = XP[lvl + 1] - max(xp[skill], XP[lvl])
             pick = in_focus = None
+            unaffordable = False
             for key, r in rates.items():
                 if r["skill"] != skill or r.get("converter"):
                     continue
-                cand = self._level_with_stock(key, need, skill, inv, rates, best)
+                cand = self._level_with_stock(key, need, skill, inv, rates, best, sources, gp_available)
                 if cand is None:
+                    without_budget = self._level_with_stock(key, need, skill, inv, rates, best, sources)
+                    unaffordable |= bool(without_budget and without_budget["gp_spent"] > gp_available + 1e-6)
                     continue
                 if pick is None or cand["ms"] < pick["ms"]:
                     pick = cand
@@ -420,7 +438,9 @@ class Planner:
             pick = in_focus or pick
             if pick is None:
                 return self._stuck(skill, cur, target, lvl, steps, start_levels, xp, focus,
-                                   f"Nothing in {skill} can be trained at level {lvl} with what you have unlocked.")
+                                   ("Not enough GP to buy the required materials at this level."
+                                    if unaffordable else
+                                    f"Nothing in {skill} can be trained at level {lvl} with what you have unlocked."))
             acc, key, hours = pick["acc"], pick["key"], pick["ms"] / HOUR
             inv = pick["stock"]
             gained = {}
@@ -434,15 +454,19 @@ class Planner:
             made = {i: q * pick["count"] for i, q in rates[key]["outputs"].items()}
             for i, q in made.items():                         # what you make is available to later steps
                 inv[i] = inv.get(i, 0.0) + q
-            cost = sum(q * sources[i][1] for i, q in acc["bought"].items())
+            cost = pick["gp_spent"]
+            gp = sum(q * w.price(i) for i, q in made.items()) - cost
+            gp_available = max(0.0, gp_available + gp)
             steps.append({
                 "level": lvl, "key": key, "name": rates[key]["name"], "xp_hr": need / hours, "hours": hours,
                 "outside_focus": outside, "xp": gained,
-                "gp": sum(q * w.price(i) for i, q in made.items()) - cost,
+                "gp": gp, "gp_spent": cost,
                 "chain": [{"name": rates[k]["name"], "skill": rates[k]["skill"], "final": k == key, "times": c,
-                           "makes": {w.name(i): q * c for i, q in rates[k]["outputs"].items() if q * c >= 0.05}}
+                           "makes": {w.name(i): q * c for i, q in rates[k]["outputs"].items() if q * c >= 0.05},
+                           "requirements": rates[k].get("requirements", [])}
                           for k, c in acc["steps"].items()],
                 "bought": {w.name(i): q for i, q in acc["bought"].items()},
+                "passive": {w.name(i): q for i, q in acc["passive"].items()},
                 "from_bank": {w.name(i): q for i, q in acc["stock"].items()},
             })
         res = self._result(skill, cur, target, steps, start_levels, xp, kind="skill", focus=focus)
@@ -478,6 +502,7 @@ class Planner:
         xp, cur, target = self._start(skill, target)
         gold = NS + "GoldPieces"
         start_levels = self._levels(xp)
+        gp_available = float((w.state.get("currencies") or {}).get("GoldPieces", 0) or 0)
         steps = []
         for lvl, part in self._level_parts(cur, target, skill, xp):
             st = self._state_at(xp)
@@ -489,11 +514,22 @@ class Planner:
             if calc.drop_unsourced_supplies(rates, best):
                 best = calc.solve_chains(rates, sources)
             row = in_focus = None
+            need = XP[lvl + 1] - max(xp[skill], XP[lvl])
+            unaffordable = False
             for key, r in rates.items():
                 if r["skill"] != skill or r.get("converter"):
                     continue
                 cand, missing = calc.chain_row(key, rates, best, sources, w.name, w.price, gold)
                 if not cand or cand["xp_hr"] <= 0:
+                    continue
+                candidate_hours = need / cand["xp_hr"]
+                if self._tech_xp is not None and part < 3:
+                    gain = self._tech_gain(key, rates, cand["per_hr"] * candidate_hours)
+                    if any(calc.technique_level(self._tech_xp.get(t, 0) + g) - calc.technique_level(self._tech_xp.get(t, 0)) >= 2
+                           for t, g in gain.items()):
+                        candidate_hours /= 2
+                if cand["shop_cost_hr"] * candidate_hours > gp_available + 1e-6:
+                    unaffordable = True
                     continue
                 if row is None or cand["xp_hr"] > row["xp_hr"]:
                     row = cand
@@ -503,8 +539,9 @@ class Planner:
             row = in_focus or row
             if row is None:
                 return self._stuck(skill, cur, target, lvl, steps, start_levels, xp, focus,
-                                   f"Nothing in {skill} can be trained at level {lvl} with what you have unlocked.")
-            need = XP[lvl + 1] - max(xp[skill], XP[lvl])
+                                   ("Not enough GP to buy the required materials at this level."
+                                    if unaffordable else
+                                    f"Nothing in {skill} can be trained at level {lvl} with what you have unlocked."))
             hours = need / row["xp_hr"]
             if self._tech_xp is not None and part < 3:
                 # techniques level up as you run courses: if one would gain 2+ levels, stop halfway and re-plan
@@ -516,6 +553,8 @@ class Planner:
                 if sk != skill:
                     xp[sk] = xp.get(sk, 0.0) + v * hours
             xp[skill] = min(float(XP[lvl + 1]), max(xp[skill], XP[lvl]) + row["xp_hr"] * hours)
+            shop_gp_spent = row["shop_cost_hr"] * hours
+            gp_available = max(0.0, gp_available + row["gp_hr"] * hours)
             if self._tech_xp is not None:
                 for t, g in self._tech_gain(row["key"], rates, row["per_hr"] * hours).items():
                     self._tech_xp[t] = self._tech_xp.get(t, 0.0) + g
@@ -523,10 +562,13 @@ class Planner:
                 "level": lvl, "key": row["key"], "name": row["name"], "xp_hr": row["xp_hr"], "hours": hours,
                 "outside_focus": outside,
                 "xp": {k: v * hours for k, v in row["xp_by_skill"].items()}, "gp": row["gp_hr"] * hours,
+                "gp_spent": shop_gp_spent,
                 # totals for this level: times each step is done, and what it makes
                 "chain": [{"name": s["name"], "skill": s["skill"], "final": s["final"], "times": s["per_hr"] * hours,
-                           "makes": {nm: q * hours for q, nm in s["makes"]}} for s in row["steps"]],
+                           "makes": {nm: q * hours for q, nm in s["makes"]},
+                           "requirements": s.get("requirements", [])} for s in row["steps"]],
                 "bought": {s["item"]: s["per_hr"] * hours for s in row["shop"]},
+                "passive": {s["item"]: s["per_hr"] * hours for s in row["passive"] if s["src"] == "passive"},
             })
         return self._result(skill, cur, target, steps, start_levels, xp, kind="skill", focus=focus)
 
@@ -675,10 +717,11 @@ class Planner:
             if segs and segs[-1]["key"] == s["key"] and segs[-1]["outside_focus"] == s.get("outside_focus", False):
                 g = segs[-1]
                 g["to"] = s["level"] + 1
-                for k in ("hours", "gp", "food_used", "kills"):
+                for k in ("hours", "gp", "gp_spent", "food_used", "kills"):
                     g[k] = g.get(k, 0) + s.get(k, 0)
                 self._add(g["xp"], s["xp"])
                 self._add(g["bought"], s["bought"])
+                self._add(g.setdefault("passive", {}), s.get("passive") or {})
                 self._add(g.setdefault("from_bank", {}), s.get("from_bank", {}))
                 self._add(g.setdefault("loot", {}), s.get("loot", {}))
                 self._add(g.setdefault("used", {}), s.get("used", {}))

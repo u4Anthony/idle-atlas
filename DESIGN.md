@@ -19,9 +19,11 @@ Use blue-grey stone, parchment, and antique metal as the base palette. Reserve f
 
 Keep most surfaces neutral and reserve accent colors for meaning. Use Alegreya for page headings, IBM Plex Sans for controls and prose, and IBM Plex Mono for XP, rates, quantities, and timers. Fall back to readable serif, sans-serif, and monospace families if web fonts are unavailable.
 
+The application canvas uses `public/bg/greenstone_bg_half.webp` (with the full-size WebP selected on high-density displays) under a dark slate overlay. Keep the texture visible in page gutters and spacing between panels; cards and controls stay blue-grey and opaque enough for readable data.
+
 ## Components and layout
 
-Use compact, layered panels with subtle borders, restrained shadows, and 4–8px corners. On hover-capable devices, cards receive a soft gold border glow and a slight lift; keep the effect absent for reduced-motion preferences and avoid highlighting every nested control. Use square inset slots for items, clear selected states, and readable quantity labels. Skill summaries should show the skill, current level, and relevant XP progress. Tables should be dense but legible, use quiet row separation, align numeric columns to the right, and keep headers visible when useful. Gold is a highlight, not a default border color.
+Use compact, layered blue-grey panels with subtle borders, restrained shadows, and 4–8px corners. On hover-capable devices, cards receive a soft gold border glow and a slight lift; keep the effect absent for reduced-motion preferences and avoid highlighting every nested control. Use square inset slots for items, clear selected states, and readable quantity labels. Skill summaries should show the skill, current level, and relevant XP progress. Tables should be dense but legible, use quiet row separation, align numeric columns to the right, and keep headers visible when useful. Gold is a highlight, not a default border color.
 
 Keep navigation task-oriented and usable at desktop and mobile widths. Prefer consistent Lucide-style action icons and permitted game artwork; do not use emoji as interface icons. Textures and ornamental details should remain subtle.
 

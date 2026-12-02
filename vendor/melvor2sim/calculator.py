@@ -984,10 +984,11 @@ def action_rates(actions, state, bonuses, reqs, calc=None, quests=False):
     return rates, passive_rows, blocked
 
 
-def zero_time_sources(reqs, gold, no_shop=False, passive_rows=(), passive_free=False, rates=None, stock=None):
-    """Items obtainable with no active time: shop purchases for gold, and passive produce (Farming, Ranching).
-    Passive produce counts for every item with passive_free; otherwise (given `rates`) only for items no active
-    action makes, such as herbs, so chains that need them can still be costed."""
+def zero_time_sources(reqs, gold, no_shop=False, passive_rows=(), passive_free=False, rates=None, stock=None,
+                      shop_purchases=None):
+    """Build free-time bank/passive/GP-only sources and add eligible item-cost shop orders to `rates`.
+    Purchase ingredients still need their own source chains. Passive produce counts for every item with
+    passive_free; otherwise (given `rates`) only for items no active action makes, such as herbs."""
     sources = {}
     made = {i for r in (rates or {}).values() for i, q in r["outputs"].items() if q > 1e-12}
     for a in passive_rows:
@@ -999,11 +1000,26 @@ def zero_time_sources(reqs, gold, no_shop=False, passive_rows=(), passive_free=F
         if qty > 0:
             sources[item] = ("bank", 0.0)
     if not no_shop:
-        for s in load(TABLES / "shop_purchases.json"):
+        purchases = shop_purchases if shop_purchases is not None else load(TABLES / "shop_purchases.json")
+        for s in purchases:
             gp = [c for c in s["costs"]["Currencies"] if c["Currency"] == gold]
-            if s["buy_limit"] != 0 or s["costs"]["Items"] or len(gp) != len(s["costs"]["Currencies"]) or not gp:
+            if s["buy_limit"] != 0 or len(gp) != len(s["costs"]["Currencies"]) or not gp:
                 continue
             if not all(reqs.check_raw(r)[0] for r in s["requirements"]):
+                continue
+            if s["costs"]["Items"]:
+                if rates is None:
+                    continue
+                key = f"ShopPurchase/{short(s['id'])}"
+                rates[key] = dict(
+                    key=key, skill="Shop", name=f"Shop: {s['name']}", level_req=1,
+                    ms=CONVERTER_MS, xp=0.0, xp_split={},
+                    inputs={c["Item"]: c["Quantity"] for c in s["costs"]["Items"]},
+                    outputs={p["Item"]: p["Quantity"] for p in s["provides_items"]},
+                    currency={gold: -sum(c["Quantity"] for c in gp)},
+                    detail="shop purchase", converter=True, shop_purchase=True,
+                    requirements=[reqs.check_raw(r)[1] for r in s["requirements"]],
+                )
                 continue
             for p in s["provides_items"]:
                 unit = gp[0]["Quantity"] / p["Quantity"]
@@ -1042,12 +1058,16 @@ def chain_row(key, rates, best, sources, item_name, price, gold, state=None, unc
             share=c * sr["ms"] / total_ms, secs_each=sr["ms"] / 1000,
             xp_hr={sk: v * c * f for sk, v in sr["xp_split"].items()},
             uses=[(n * c * f, item_name(it)) for it, n in sr["inputs"].items() if n > 0],
-            makes=makes[:4], detail=sr["detail"], note=sr.get("note")))
-    shop_rows, shop_cost = [], 0.0
+            makes=makes[:4], detail=sr["detail"], note=sr.get("note"),
+            requirements=sr.get("requirements", []), shop_purchase=sr.get("shop_purchase", False)))
+    shop_rows, shop_cost, purchase_cost = [], 0.0, 0.0
     for it, n in shop.items():
         net[it] += n
         shop_cost += n * sources[it][1]
         shop_rows.append(dict(item=item_name(it), per_hr=n * f, gp_hr=n * sources[it][1] * f))
+    for k, c in steps.items():
+        if rates[k].get("shop_purchase"):
+            purchase_cost -= rates[k].get("currency", {}).get(gold, 0.0) * c
     stock_rows, stock_value, stock_hours = [], 0.0, None
     for it, n in passive.items():
         net[it] += n
@@ -1067,7 +1087,8 @@ def chain_row(key, rates, best, sources, item_name, price, gold, state=None, unc
         skill=r["skill"], name=r["name"], key=key, level_req=r["level_req"],
         xp_hr=own_xp, xp_total_hr=sum(xp_by_skill.values()), xp_by_skill=dict(xp_by_skill),
         gp_hr=sell_value + coins * f - shop_cost * f, sell_hr=sell_value, coins_hr=coins * f,
-        shop_hr=shop_cost * f, other_currencies=dict(other_cur),
+        shop_hr=shop_cost * f, shop_cost_hr=(shop_cost + purchase_cost) * f,
+        other_currencies=dict(other_cur),
         sold=[dict(gp_hr=v, per_hr=q, item=n) for v, q, n in sold],
         steps=step_rows, shop=shop_rows, stock=stock_rows, stock_hours=stock_hours,
         passive=[dict(id=it, item=item_name(it), per_hr=n * f, src=sources.get(it, ("",))[0])

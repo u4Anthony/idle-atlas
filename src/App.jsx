@@ -526,7 +526,11 @@ function evaluateAction(action, allActions, items, mods, thugChestKey) {
   const grossGpPerAction = action.directGp || isLive ? baseGp : baseGp * (1 + mods.dbl);
   const netGpPerAction = grossGpPerAction - shopCostPerAction;
   const fallbackNetGpHr = (netGpPerAction / totalCycleSec) * 3600;
-  const netGpHr = typeof action.liveGpHr === 'number' ? action.liveGpHr : fallbackNetGpHr;
+  const netGpHr = typeof action.liveGpHr === 'number'
+    ? action.liveGpHr
+    : isLive
+    ? 0
+    : fallbackNetGpHr;
 
   return {
     action,
@@ -744,7 +748,7 @@ export default function App() {
   const isDynamicLive = liveSyncEnabled && liveSync.status === 'connected' && Boolean(liveCatalog.actions);
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col font-sans selection:bg-amber-500/30">
+    <div className="app-shell min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col font-sans selection:bg-amber-500/30">
       {/* Persistent Top Status Bar */}
       <header className="sticky top-0 z-30 bg-[#131a26]/95 backdrop-blur border-b border-slate-800/80 px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -1080,6 +1084,177 @@ export default function App() {
 // WORKSPACE 1: SKILL LEVELING OPTIMIZER
 // ============================================================================
 
+function StageAllocationCard({ title, stages, totalHours, note, warning, future = false }) {
+  if (!stages?.length) return null;
+  const colors = ['bg-sky-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-purple-500', 'bg-rose-500'];
+  const hasRepeatedAction = stages.some((stage, index) =>
+    stages.slice(0, index).some((previous) => previous.actionName === stage.actionName)
+  );
+  const materialTotals = Object.values(stages.reduce((totals, stage) => {
+    for (const resource of stage.resources || []) {
+      const total = totals[resource.name] || { name: resource.name, required: 0, inBank: 0, boughtFromShop: 0, fromPassive: 0 };
+      total.required += Number(resource.required) || 0;
+      total.inBank = Math.max(total.inBank, Number(resource.inBank) || 0);
+      total.boughtFromShop += Number(resource.boughtFromShop) || 0;
+      total.fromPassive += Number(resource.fromPassive) || 0;
+      totals[resource.name] = total;
+    }
+    return totals;
+  }, {})).sort((a, b) => b.required - a.required);
+  const totalShopGpSpent = stages.reduce((total, stage) => total + (Number(stage.shopGpSpent) || 0), 0);
+
+  return (
+    <section className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <h3 className="font-semibold text-slate-200">{title}</h3>
+        <span className="text-slate-400">{stages.length} stage(s) · {fmtTime(totalHours)}</span>
+      </div>
+      {note && <p className="text-[11px] text-slate-400 leading-relaxed">{note}</p>}
+      {hasRepeatedAction && (
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          An action can return in a later level range after a different method is faster in between.
+        </p>
+      )}
+      {warning && (
+        <p className="text-[11px] text-amber-200">
+          Route stops at level {stages.at(-1)?.toLvl ?? 'current'}: {warning}
+        </p>
+      )}
+      <div className="w-full h-3 rounded-full overflow-hidden bg-[#0b0f17] flex" aria-hidden="true">
+        {stages.map((stage, index) => (
+          <div
+            key={`${stage.fromLvl}-${stage.toLvl}-${index}`}
+            style={{ width: `${totalHours > 0 ? (stage.hours / totalHours) * 100 : 0}%` }}
+            className={`${colors[index % colors.length]} h-full`}
+            title={`${stage.actionName}: ${fmtTime(stage.hours)}`}
+          />
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs text-left">
+          <thead className="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th className="py-2 pr-3">Stage</th>
+              <th className="py-2 pr-3">Optimal Action & Resources</th>
+              <th className="py-2 pr-3 text-right">XP</th>
+              <th className="py-2 pr-3 text-right">Actions</th>
+              <th className="py-2 pr-3 text-right">XP/hr</th>
+              <th className="py-2 text-right">Time</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/60">
+            {stages.map((stage, index) => (
+              <tr key={`${stage.fromLvl}-${stage.toLvl}-${index}`} className="hover:bg-slate-800/30 align-top">
+                <td className="py-2.5 pr-3 font-medium text-slate-300 whitespace-nowrap">
+                  <span className={`inline-block w-2 h-2 rounded-full mr-2 ${colors[index % colors.length]}`} />
+                  Lv {stage.fromLvl} → {stage.toLvl}
+                </td>
+                <td className="py-2.5 pr-3 font-semibold text-white min-w-64">
+                  <div>{stage.actionName}</div>
+                  {stage.chain?.length > 0 && (
+                    <div className="text-[11px] font-normal text-slate-400 mt-0.5">
+                      {stage.chain
+                        .map((entry) => `${entry.count ? `${fmtExact(entry.count)}× ` : ''}${entry.name}`)
+                        .join(' → ')}
+                    </div>
+                  )}
+                  {future && stage.chain?.filter((entry) => entry.requirements?.length > 0).map((entry) => (
+                    <div key={`${entry.name}-requirements`} className="mt-1 text-[10px] font-normal text-amber-200">
+                      {entry.name} requires: {entry.requirements.join(', ')}.
+                    </div>
+                  ))}
+                  {stage.resources?.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 font-normal">
+                      {stage.resources.map((resource) => {
+                        const shopQty = resource.boughtFromShop || 0;
+                        const passiveQty = resource.fromPassive || 0;
+                        const stillNeeded = Math.max(0, resource.shortfall - shopQty - passiveQty);
+                        const sourceTitle = [
+                          shopQty > 0 ? `buys ${fmtExact(shopQty)} from the Shop` : '',
+                          passiveQty > 0 ? `gets ${fmtExact(passiveQty)} from passive sources` : '',
+                        ].filter(Boolean).join('; ');
+                        return (
+                          <span
+                            key={resource.name}
+                            title={`${fmtExact(resource.inBank)} in the save bank; ${fmtExact(resource.required)} required for this stage${resource.plannedFromBank > 0 ? `; planner allocates ${fmtExact(resource.plannedFromBank)} from bank stock` : ''}${sourceTitle}`}
+                            className={`rounded border px-1.5 py-1 text-[10px] ${
+                              stillNeeded > 0
+                                ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                            }`}
+                          >
+                            {resource.name} {fmtExact(resource.inBank)} / {fmtExact(resource.required)}
+                            {resource.plannedFromBank > 0 && ` · uses ${fmtExact(resource.plannedFromBank)} banked`}
+                            {shopQty > 0 && ` · buy ${fmtExact(shopQty)} from Shop`}
+                            {passiveQty > 0 && ` · passive ${fmtExact(passiveQty)}`}
+                            {stillNeeded > 0 && ` · need ${fmtExact(stillNeeded)}`}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {stage.passiveSources?.map((source) => (
+                    <div key={`${source.item}-${source.source}`} className="mt-1 text-[10px] font-normal text-amber-200">
+                      Future source: {source.source} produces {source.item}. Unlock first: {source.requirements.join(', ')}.
+                    </div>
+                  ))}
+                  {future && stage.requires?.length > 0 && (
+                    <div className="mt-1 text-[10px] font-normal text-amber-200">
+                      Unlock first: {stage.requires.join(', ')}
+                    </div>
+                  )}
+                  {stage.note && (
+                    <div className="text-[11px] font-normal text-amber-300/80 mt-0.5">{stage.note}</div>
+                  )}
+                </td>
+                <td className="py-2.5 pr-3 text-right text-sky-300">{fmtNum(stage.xp)}</td>
+                <td className="py-2.5 pr-3 text-right text-slate-300">{fmtExact(stage.actions)}</td>
+                <td className="py-2.5 pr-3 text-right text-emerald-400 whitespace-nowrap">{fmtNum(stage.xpHr)}/hr</td>
+                <td className="py-2.5 text-right font-semibold text-amber-300 whitespace-nowrap">{fmtTime(stage.hours)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {materialTotals.length > 0 && (
+        <div className="border-t border-slate-800 pt-3 space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h4 className="text-xs font-semibold text-slate-200">Materials needed across all stages</h4>
+            {totalShopGpSpent > 0 && (
+              <span className="text-[11px] text-amber-200">Estimated shop spend: {fmtExact(totalShopGpSpent)} GP</span>
+            )}
+          </div>
+          <p className="text-[10px] text-slate-400">Quantities are summed across the full route; save bank stock is shown once.</p>
+          <div className="max-h-56 overflow-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="sticky top-0 bg-[#131a26] text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="py-1.5 pr-3">Material</th>
+                  <th className="py-1.5 px-3 text-right">Required total</th>
+                  <th className="py-1.5 px-3 text-right">In bank</th>
+                  <th className="py-1.5 px-3 text-right">Passive</th>
+                  <th className="py-1.5 pl-3 text-right">Shop bought</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {materialTotals.map((resource) => (
+                  <tr key={resource.name}>
+                    <td className="py-1.5 pr-3 text-slate-200">{resource.name}</td>
+                    <td className="py-1.5 px-3 text-right font-medium text-slate-200">{fmtExact(resource.required)}</td>
+                    <td className="py-1.5 px-3 text-right text-slate-300">{fmtExact(resource.inBank)}</td>
+                    <td className="py-1.5 px-3 text-right text-slate-300">{fmtExact(resource.fromPassive)}</td>
+                    <td className="py-1.5 pl-3 text-right text-slate-300">{fmtExact(resource.boughtFromShop)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function SkillLevelingWorkspace({
   state,
   setState,
@@ -1091,7 +1266,7 @@ function SkillLevelingWorkspace({
 }) {
   const [selectedSkill, setSelectedSkill] = useState('Woodcutting');
   const [targetLevel, setTargetLevel] = useState(80);
-  const [mode, setMode] = useState('self_sufficient'); // 'bank_first' | 'self_sufficient' | 'pure'
+  const [mode, setMode] = useState('bank_first');
   const [livePlan, setLivePlan] = useState(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState(null);
@@ -1126,6 +1301,9 @@ function SkillLevelingWorkspace({
           target: targetLevel,
           mode,
         });
+        if (res?.availablePlan && !res.availablePlan.ok) {
+          throw new Error(res.availablePlan.error || 'The live planner could not build this route.');
+        }
         if (!cancelled) setLivePlan(res);
       } catch (err) {
         if (!cancelled) {
@@ -1155,6 +1333,8 @@ function SkillLevelingWorkspace({
 
   const hasLivePlan = Boolean(
     livePlan
+    && livePlan.availablePlan
+    && livePlan.availablePlan.ok
     && livePlan.skill === selectedSkill
     && livePlan.targetLevel === targetLevel
     && targetLevel > (currentSkill.level || 1)
@@ -1182,10 +1362,16 @@ function SkillLevelingWorkspace({
 
   const meetsSecondaryReq = useCallback(
     (action) => {
-      if (!action.secondaryAnyOf || action.secondaryAnyOf.length === 0) return true;
-      return action.secondaryAnyOf.some(
+      if (action.secondaryAnyOf?.length > 0 && !action.secondaryAnyOf.some(
         (req) => (state.skills[req.skill]?.level || 1) >= req.level
-      );
+      )) return false;
+      if (action.rawId) {
+        const otherRequirements = (action.unlockRequirements || []).filter(
+          (req) => req !== `${action.skill} ${action.level}`
+        );
+        return otherRequirements.length === 0;
+      }
+      return true;
     },
     [state.skills]
   );
@@ -1215,6 +1401,15 @@ function SkillLevelingWorkspace({
     let totalHours = 0;
     let totalActions = 0;
     const tempBank = { ...state.bank };
+    const summarizeResources = (quantities) => Object.entries(quantities)
+      .filter(([, required]) => required > 0)
+      .map(([itemId, required]) => ({
+        name: items[itemId]?.name || itemId,
+        required,
+        inBank: state.bank[itemId] || 0,
+        shortfall: Math.max(0, required - (state.bank[itemId] || 0)),
+      }))
+      .sort((a, b) => b.required - a.required);
 
     for (let i = 0; i < breakpoints.length - 1; i++) {
       const segStartLvl = breakpoints[i];
@@ -1241,6 +1436,7 @@ function SkillLevelingWorkspace({
             maxActions = Math.min(maxActions, perAct > 0 ? Math.floor(avail / perAct) : Infinity);
           }
           if (maxActions > 0 && Number.isFinite(maxActions)) {
+            const stageMaterials = {};
             const needed = Math.ceil(segXpRemaining / cand.xpPerAction);
             const doActs = Math.min(maxActions, needed);
             const xpDone = Math.min(segXpRemaining, doActs * cand.xpPerAction);
@@ -1249,6 +1445,7 @@ function SkillLevelingWorkspace({
               const used = Math.ceil(doActs * inp.qty * (1 - mods.pres));
               tempBank[inp.item] = Math.max(0, (tempBank[inp.item] || 0) - used);
               totalMaterials[inp.item] = (totalMaterials[inp.item] || 0) + used;
+              stageMaterials[inp.item] = (stageMaterials[inp.item] || 0) + used;
             });
             stages.push({
               fromLvl: segStartLvl,
@@ -1258,6 +1455,7 @@ function SkillLevelingWorkspace({
               actions: doActs,
               hours: hrs,
               xpHr: cand.pureXpHr,
+              resources: summarizeResources(stageMaterials),
             });
             totalHours += hrs;
             totalActions += doActs;
@@ -1275,9 +1473,12 @@ function SkillLevelingWorkspace({
         const cycleSec = mode === 'pure' ? best.interval : best.totalCycleSec;
         const hrs = (actionsNeeded * cycleSec) / 3600;
         const xpHr = mode === 'pure' ? best.pureXpHr : best.selfSufficientXpHr;
+        const stageMaterials = {};
 
         Object.entries(best.rawPerAction).forEach(([itemId, qtyPerAct]) => {
-          totalMaterials[itemId] = (totalMaterials[itemId] || 0) + Math.ceil(qtyPerAct * actionsNeeded);
+          const required = Math.ceil(qtyPerAct * actionsNeeded);
+          totalMaterials[itemId] = (totalMaterials[itemId] || 0) + required;
+          stageMaterials[itemId] = (stageMaterials[itemId] || 0) + required;
         });
 
         stages.push({
@@ -1288,6 +1489,7 @@ function SkillLevelingWorkspace({
           actions: actionsNeeded,
           hours: hrs,
           xpHr,
+          resources: summarizeResources(stageMaterials),
         });
         totalHours += hrs;
         totalActions += actionsNeeded;
@@ -1303,7 +1505,8 @@ function SkillLevelingWorkspace({
     };
   }, [currentSkill, targetLevel, skillActions, allActions, items, mods, mode, state.bank, state.thugChestKey, meetsSecondaryReq]);
 
-  const activePlan = hasLivePlan ? livePlan : fallbackPlan;
+  const activePlan = hasLivePlan ? livePlan.availablePlan : fallbackPlan;
+  const futurePlan = hasLivePlan ? livePlan.futurePlan : null;
   const stages = activePlan.stages || [];
   const remainingXp = activePlan.remainingXp || 0;
   const totalHours = activePlan.totalHours || 0;
@@ -1320,7 +1523,6 @@ function SkillLevelingWorkspace({
   const skillBonuses = liveCatalog?.bonusesBySkill?.[selectedSkill];
   const globalBonuses = liveCatalog?.bonusesBySkill?.Global;
   const skillMasteryRank = liveCatalog?.masteryRanks?.[selectedSkill];
-  const stageColors = ['bg-sky-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-purple-500', 'bg-rose-500'];
 
   return (
     <div className="space-y-6">
@@ -1335,14 +1537,14 @@ function SkillLevelingWorkspace({
             )}
           </h2>
           <p className="text-xs text-slate-400">
-            Dynamic multi-stage routing using your real unlocked actions, Astrology nodes, Shop upgrades & toolbelt gear.
+            Plans use your other skill levels, unlocked Astrology bonuses, available actions and bank resources.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {[
-            { id: 'self_sufficient', label: 'Self-Sufficient' },
-            { id: 'bank_first', label: 'Bank-First' },
-            { id: 'no_shop', label: 'No Shop' },
+            { id: 'bank_first', label: 'Available Now · Use Bank' },
+            { id: 'self_sufficient', label: 'Available Now · Gather/Buy' },
+            { id: 'no_shop', label: 'Available Now · No Shop' },
           ].map((m) => (
             <button
               key={m.id}
@@ -1491,67 +1693,40 @@ function SkillLevelingWorkspace({
         <KpiCard label="Pet Drop Chance" value={`${petChance.toFixed(1)}%`} sub="1 / 13.03M XP" accent="text-purple-400" />
       </div>
 
-      {/* Stacked Stage Bar */}
-      {stages.length > 0 && (
-        <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-200">Time Allocation by Stage</span>
-            <span className="text-slate-400">{stages.length} optimal stage(s)</span>
-          </div>
-          <div className="w-full h-4 rounded-full overflow-hidden bg-[#0b0f17] flex">
-            {stages.map((st, idx) => {
-              const pct = totalHours > 0 ? (st.hours / totalHours) * 100 : 0;
-              return (
-                <div
-                  key={idx}
-                  style={{ width: `${Math.max(2, pct)}%` }}
-                  className={`${stageColors[idx % stageColors.length]} h-full transition-all`}
-                  title={`${st.actionName}: ${fmtTime(st.hours)} (${pct.toFixed(1)}%)`}
-                />
-              );
-            })}
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="text-slate-400 border-b border-slate-800">
-                <tr>
-                  <th className="py-2 pr-3">Stage</th>
-                  <th className="py-2 pr-3">Optimal Action</th>
-                  <th className="py-2 pr-3 text-right">XP Gained</th>
-                  <th className="py-2 pr-3 text-right">Actions</th>
-                  <th className="py-2 pr-3 text-right">Eff. XP/hr</th>
-                  <th className="py-2 text-right">Time</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {stages.map((st, idx) => (
-                  <tr key={idx} className="hover:bg-slate-800/30">
-                    <td className="py-2.5 pr-3 font-medium text-slate-300 whitespace-nowrap">
-                      <span className={`inline-block w-2 h-2 rounded-full mr-2 ${stageColors[idx % stageColors.length]}`} />
-                      Lv {st.fromLvl} → {st.toLvl}
-                    </td>
-                    <td className="py-2.5 pr-3 font-semibold text-white">
-                      <div>{st.actionName}</div>
-                      {st.chain?.length > 0 && (
-                        <div className="text-[11px] font-normal text-slate-400 mt-0.5">
-                          {st.chain
-                            .map((c) => `${c.count ? `${fmtExact(c.count)}× ` : ''}${c.name}`)
-                            .join(' → ')}
-                        </div>
-                      )}
-                      {st.note && (
-                        <div className="text-[11px] font-normal text-amber-300/80 mt-0.5">{st.note}</div>
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right text-sky-300">{fmtNum(st.xp)}</td>
-                    <td className="py-2.5 pr-3 text-right text-slate-300">{fmtExact(st.actions)}</td>
-                    <td className="py-2.5 pr-3 text-right text-emerald-400">{fmtNum(st.xpHr)}/hr</td>
-                    <td className="py-2.5 text-right font-semibold text-amber-300 whitespace-nowrap">{fmtTime(st.hours)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <StageAllocationCard
+        title="Time Allocation by Stage · Available Now"
+        stages={stages}
+        totalHours={totalHours}
+        warning={activePlan.stuck}
+        note={mode === 'bank_first'
+          ? 'Uses bank stock first, then gathering or shop sources. “Buy” marks shop purchases; “uses” marks stock allocated from your bank.'
+          : mode === 'no_shop'
+          ? 'Uses unlocked action chains without drawing down bank stock or buying from the shop. Chips compare save bank with each stage’s resource need.'
+          : 'Uses unlocked actions and gathers or buys ingredients without drawing down bank stock. “Buy” marks shop purchases; chips compare your bank with each stage’s need.'}
+      />
+      {!stages.length && activePlan.stuck && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-amber-100">
+          No complete available route was found. {activePlan.stuck}
+        </div>
+      )}
+      {futurePlan?.ok && (
+        <StageAllocationCard
+          title="Best Path with Further Unlocks"
+          stages={futurePlan.stages}
+          totalHours={futurePlan.totalHours || 0}
+          note={futurePlan.assumptions}
+          warning={futurePlan.stuck}
+          future
+        />
+      )}
+      {futurePlan?.ok && !futurePlan.stages?.length && futurePlan.stuck && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-amber-100">
+          No future route was found. {futurePlan.stuck}
+        </div>
+      )}
+      {futurePlan && !futurePlan.ok && (
+        <div className="rounded-lg border border-slate-700 bg-[#131a26] p-3 text-xs text-slate-400">
+          Future unlock estimate unavailable: {futurePlan.error}
         </div>
       )}
 
@@ -1656,17 +1831,26 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
 
   const rankedLoops = useMemo(() => {
     return allActions
-      .filter((a) => {
-        if (!onlyUnlocked) return true;
-        const meetsLvl = (state.skills[a.skill]?.level || 1) >= a.level;
-        return a.rawId ? a.unlocked === true && meetsLvl : meetsLvl;
+      .map((action) => {
+        const meetsLevel = (state.skills[action.skill]?.level || 1) >= action.level;
+        const availableNow = meetsLevel && (!action.rawId || action.unlocked === true);
+        if (onlyUnlocked && !availableNow) return null;
+
+        const evaluation = evaluateAction(action, allActions, items, mods, state.thugChestKey);
+        const useFutureRate = !onlyUnlocked && !availableNow && Number.isFinite(action.futureGpHr);
+        return {
+          ...evaluation,
+          netGpHr: useFutureRate ? action.futureGpHr : evaluation.netGpHr,
+          futureMethod: useFutureRate,
+          unlockRequirements: action.unlockRequirements || [],
+        };
       })
-      .map((a) => evaluateAction(a, allActions, items, mods, state.thugChestKey))
-      .filter((e) => e.netGpHr > 0)
+      .filter((row) => row && row.netGpHr > 0 && Number.isFinite(row.netGpHr))
       .sort((a, b) => b.netGpHr - a.netGpHr);
   }, [allActions, items, onlyUnlocked, state.skills, mods, state.thugChestKey]);
 
-  const bestLoopGpHr = rankedLoops[0]?.netGpHr || 15000;
+  const bestLoopGpHr = rankedLoops[0]?.netGpHr || 0;
+  const remainingGp = Math.max(0, targetGp - (state.gp || 0));
 
   // Bank liquidation analysis
   const liquidationRows = useMemo(() => {
@@ -1681,6 +1865,7 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
       const consumers = allActions.filter(
         (a) =>
           (state.skills[a.skill]?.level || 1) >= a.level &&
+          (!a.rawId || a.unlocked === true) &&
           a.inputs?.some((inp) => inp.item === itemId)
       );
 
@@ -1718,8 +1903,25 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
         bestProc,
       });
     });
-    return rows.sort((a, b) => b.rawValue - a.rawValue);
+    return rows.sort((a, b) => Number(a.protectedItem) - Number(b.protectedItem) || b.rawValue - a.rawValue);
   }, [state.bank, state.keepList, state.skills, allActions, items, mods]);
+
+  const liquidationPlan = useMemo(() => {
+    let shortfall = remainingGp;
+    return liquidationRows.map((row) => {
+      const qtyToSell = row.protectedItem || shortfall <= 0
+        ? 0
+        : Math.min(row.qty, Math.ceil(shortfall / (items[row.itemId]?.sell || 1)));
+      const gpTowardGoal = qtyToSell * (items[row.itemId]?.sell || 0);
+      shortfall = Math.max(0, shortfall - gpTowardGoal);
+      return { ...row, qtyToSell, gpTowardGoal };
+    });
+  }, [liquidationRows, items, remainingGp]);
+  const bankValueAvailable = liquidationPlan.reduce(
+    (total, row) => total + (row.protectedItem ? 0 : row.rawValue),
+    0
+  );
+  const remainingAfterBank = Math.max(0, remainingGp - bankValueAvailable);
 
   const top8 = rankedLoops.slice(0, 8);
   const maxChartGp = top8[0]?.netGpHr || 1;
@@ -1730,7 +1932,7 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
         <div>
           <h2 className="text-xl font-bold text-white">Gold-Making Optimizer</h2>
           <p className="text-xs text-slate-400">
-            End-to-end production chains & keep-list protected Bank Liquidation planner.
+            Sustainable rates use complete ingredient chains. Bank sales show exact quantities toward your goal.
           </p>
         </div>
         <div className="flex gap-1.5">
@@ -1813,6 +2015,10 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
           {/* Horizontal Bar Chart */}
           <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-bold text-white">Top Sustainable Methods (Net GP/hr)</h3>
+            <p className="text-[11px] text-slate-400">
+              Methods rank by sustainable GP/hr; changing the goal changes the time estimate. Current GP: {fmtNum(state.gp || 0)} ·
+              {' '}unprotected bank value: {fmtNum(bankValueAvailable)} · remaining after selling it: {fmtNum(remainingAfterBank)}.
+            </p>
             <div className="space-y-2.5">
               {top8.length === 0 ? (
                 <p className="text-xs text-slate-400">
@@ -1826,9 +2032,17 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
                       <span className="text-slate-200 font-medium">
                         {row.action.name}{' '}
                         <span className="text-slate-500">({row.action.skill} Lv {row.action.level})</span>
+                        {row.futureMethod && (
+                          <span className="ml-2 rounded border border-violet-400/30 bg-violet-400/10 px-1.5 py-0.5 text-[10px] text-violet-200">
+                            Future unlock
+                          </span>
+                        )}
                       </span>
                       <span className="text-amber-300 font-bold">{fmtNum(row.netGpHr)} GP/hr</span>
                     </div>
+                    {row.futureMethod && row.unlockRequirements.length > 0 && (
+                      <p className="text-[10px] text-violet-200/80">Requires {row.unlockRequirements.join(', ')}</p>
+                    )}
                     <div className="w-full h-2.5 rounded-full bg-[#0b0f17] overflow-hidden">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-400"
@@ -1849,7 +2063,7 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
                   <th className="py-2 pr-3">Method</th>
                   <th className="py-2 pr-3">Skill / Lv</th>
                   <th className="py-2 pr-3 text-right">Net GP/hr</th>
-                  <th className="py-2 pr-3 text-right">Time to {fmtNum(targetGp)}</th>
+                  <th className="py-2 pr-3 text-right">Time for {fmtNum(remainingGp)} more GP</th>
                   <th className="py-2 pr-3 text-right">XP/hr</th>
                   <th className="py-2 text-right">Flags</th>
                 </tr>
@@ -1864,17 +2078,28 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
                 )}
                 {rankedLoops.slice(0, 20).map((r) => (
                   <tr key={r.action.id} className="hover:bg-slate-800/30">
-                    <td className="py-2.5 pr-3 font-semibold text-white">{r.action.name}</td>
+                    <td className="py-2.5 pr-3 font-semibold text-white">
+                      {r.action.name}
+                      {r.futureMethod && (
+                        <div className="mt-0.5 text-[10px] font-normal text-violet-200">
+                          Future unlock: {r.unlockRequirements.join(', ') || 'skill levels / other requirements'}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3 text-slate-400">
                       {r.action.skill} {r.action.level}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-bold text-amber-300">{fmtNum(r.netGpHr)}</td>
                     <td className="py-2.5 pr-3 text-right text-emerald-400">
-                      {fmtTime(targetGp / r.netGpHr)}
+                      {fmtTime(remainingGp / r.netGpHr)}
                     </td>
                     <td className="py-2.5 pr-3 text-right text-sky-300">{fmtNum(r.selfSufficientXpHr)}</td>
                     <td className="py-2.5 text-right">
-                      {r.action.usesFood ? (
+                      {r.futureMethod ? (
+                        <span className="px-2 py-0.5 rounded bg-violet-500/15 text-violet-200 border border-violet-500/30 text-[10px]">
+                          What-if
+                        </span>
+                      ) : r.action.usesFood ? (
                         <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[10px]">
                           Uses Food
                         </span>
@@ -1894,13 +2119,18 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
         /* Bank Liquidation Tab */
         <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3 overflow-x-auto">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Comparing marginal processing GP/hr against your best sustainable rate ({fmtNum(bestLoopGpHr)} GP/hr).</span>
+            <span>
+              Goal shortfall: {fmtNum(remainingGp)} GP. The sell plan uses unprotected stacks first; protected items are excluded.
+              {bestLoopGpHr > 0 && ` Best sustainable method: ${fmtNum(bestLoopGpHr)} GP/hr.`}
+            </span>
           </div>
           <table className="w-full text-xs text-left">
             <thead className="text-slate-400 border-b border-slate-800">
               <tr>
                 <th className="py-2 pr-3">Item (Qty)</th>
                 <th className="py-2 pr-3 text-right">Raw Value</th>
+                <th className="py-2 pr-3 text-right">Sell Toward Goal</th>
+                <th className="py-2 pr-3 text-right">GP Toward Goal</th>
                 <th className="py-2 pr-3">Best Processing</th>
                 <th className="py-2 pr-3 text-right">Extra Profit</th>
                 <th className="py-2 pr-3 text-right">Marginal GP/hr</th>
@@ -1908,7 +2138,7 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {liquidationRows.slice(0, 80).map((row) => {
+              {liquidationPlan.slice(0, 80).map((row) => {
                 const worthProcessing = row.bestProc && row.bestProc.marginalGpHr >= bestLoopGpHr && row.bestProc.extraProfit > 0;
                 return (
                   <tr key={row.itemId} className={row.protectedItem ? 'opacity-60' : ''}>
@@ -1921,6 +2151,12 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
                       )}
                     </td>
                     <td className="py-2.5 pr-3 text-right text-amber-300">{fmtNum(row.rawValue)}</td>
+                    <td className="py-2.5 pr-3 text-right text-slate-200">
+                      {row.qtyToSell > 0 ? `${fmtExact(row.qtyToSell)} / ${fmtExact(row.qty)}` : '—'}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right text-amber-200">
+                      {row.gpTowardGoal > 0 ? fmtNum(row.gpTowardGoal) : '—'}
+                    </td>
                     <td className="py-2.5 pr-3 text-slate-300">
                       {row.bestProc ? `${row.bestProc.recipeName} (${fmtTime(row.bestProc.hrs)})` : '—'}
                     </td>
@@ -1933,13 +2169,17 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
                     <td className="py-2.5 text-right">
                       {row.protectedItem ? (
                         <span className="text-sky-400 font-medium">Keep (Protected)</span>
+                      ) : row.qtyToSell > 0 ? (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-500/30 font-semibold">
+                          Sell Planned Qty
+                        </span>
                       ) : worthProcessing ? (
                         <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
                           Process & Sell
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                          Sell Raw
+                          Optional
                         </span>
                       )}
                     </td>
