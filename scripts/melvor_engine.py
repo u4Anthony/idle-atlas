@@ -317,8 +317,8 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
                     (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
                     "GP",
                 )
-                item_name = {iid: world.name(iid) for iid in world.items}
-                price = {iid: world.price(iid) for iid in world.items}
+                item_name = world.name
+                price = world.price
 
                 def chain_rows(rates, requirements, action_state):
                     # Farmed/passive produce is finite and takes real growth time; don't treat it as a free,
