@@ -1,0 +1,77 @@
+{
+  "name": "gold-optimizer",
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Gold Optimizer"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Gold-Making Optimizer"
+      }
+    },
+    {
+      "note": "loops view is the default",
+      "expectVisible": {
+        "role": "heading",
+        "name": "Top Sustainable Methods (Net GP/hr)"
+      }
+    },
+    {
+      "note": "set goal 1M",
+      "click": {
+        "role": "button",
+        "name": "1M"
+      }
+    },
+    {
+      "expectValue": {
+        "css": "main input[type=number]"
+      },
+      "equals": "1000000"
+    },
+    {
+      "screenshot": "loops-1m"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Bank Liquidation"
+      }
+    },
+    {
+      "note": "shortfall = 1,000,000 - 185,000",
+      "expectVisible": {
+        "text": "Goal shortfall: 815.0k GP"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "row",
+        "name": "Cooked Lobster ×620",
+        "exact": false
+      }
+    },
+    {
+      "aria": "liquidation-1m",
+      "within": {
+        "css": "main"
+      }
+    },
+    {
+      "screenshot": "liquidation-1m"
+    }
+  ]
+}

@@ -1,0 +1,181 @@
+{
+  "name": "shell-navigation",
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "note": "default tab",
+      "expectVisible": {
+        "role": "heading",
+        "name": "Skill Leveling Optimizer"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Gold Optimizer"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Gold-Making Optimizer"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Offline / AFK"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Offline / AFK Session Planner"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "ROI & Combat"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Upgrade ROI, Unlocks & Combat Tools"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Profile & Bank"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Character Profile, Bank & Data Editor"
+      }
+    },
+    {
+      "note": "header totals for Mid-Game preset",
+      "expectVisible": {
+        "text": "185.0k GP",
+        "exact": true
+      }
+    },
+    {
+      "note": "switch preset",
+      "select": {
+        "title": "Switch starter preset"
+      },
+      "option": "Early Game (Lv 1–20)"
+    },
+    {
+      "expectVisible": {
+        "text": "Loaded preset: Early Game (Lv 1–20)"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "4.2k GP",
+        "exact": true
+      }
+    },
+    {
+      "expectValue": {
+        "label": "Current GP"
+      },
+      "equals": "4200"
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "presetKey",
+        "equals": "early"
+      }
+    },
+    {
+      "screenshot": "early-preset"
+    },
+    {
+      "note": "open Save / Load JSON",
+      "click": {
+        "role": "button",
+        "name": "Save / Load JSON"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Save / Load Optimizer State (JSON)"
+      }
+    },
+    {
+      "expectText": {
+        "css": "textarea"
+      },
+      "contains": "\"presetKey\": \"early\""
+    },
+    {
+      "note": "malformed import is rejected",
+      "fill": {
+        "css": "textarea"
+      },
+      "value": "{not json"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Import & Apply"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Failed to parse JSON. Check syntax."
+      }
+    },
+    {
+      "note": "valid import applies",
+      "fill": {
+        "css": "textarea"
+      },
+      "value": "{\"presetKey\":\"early\",\"gp\":777777,\"masteryRank\":\"None\",\"thugChestKey\":false,\"modifiers\":{\"astroXp\":0,\"speedPct\":0,\"presPct\":0,\"doublePct\":0},\"skills\":{},\"bank\":{},\"keepList\":{},\"keepListVersion\":1,\"customActions\":[]}"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Import & Apply"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Profile & data imported successfully!"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "777.8k GP",
+        "exact": true
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "gp",
+        "equals": 777777
+      }
+    },
+    {
+      "screenshot": "after-import"
+    }
+  ]
+}
