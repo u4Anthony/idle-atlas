@@ -1,16 +1,32 @@
-# React + Vite
+# Idle Atlas
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Idle Atlas is a local-first companion for planning progression in Melvor Idle 2. It combines save-aware planning with a practical view of skills, bank items, combat estimates, and offline activity.
 
-Currently, two official plugins are available:
+## Current workspaces
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Skill Leveling:** compare training actions and plan toward a target level.
+- **Gold Optimizer:** review bank inventory and estimate item sales toward a GP goal.
+- **Offline / AFK:** estimate resource use and survivability for idle activities.
+- **ROI & Combat:** inspect combat and upgrade comparisons.
+- **Profile & Bank:** review imported save data, edit planning inputs, and manage the keep list.
 
-## React Compiler
+The shared interface and recommendation principles are in DESIGN.md.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run locally
 
-## Expanding the ESLint configuration
+Install dependencies and start the Vite app:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- npm install
+- npm run dev
+
+Use npm run lint for ESLint and npm run build to create the production bundle.
+
+## Live save sync
+
+The local Vite server watches the platform’s standard Melvor Idle 2 save directory and exposes the selected save to the app. On macOS this is under ~/Library/Application Support; on Windows it is under %APPDATA%. Set MELVOR_SAVES_ROOT to override the steam save directory, or MELVOR_PYTHON to select a Python executable.
+
+The dynamic engine reads the selected .sav file and refreshes the simulator’s generated local cache. It does not write to the game save. Full simulator calculations require the game tables described in vendor/melvor2sim/README.md.
+
+## Development notes
+
+See AGENTS.md for repository commands, code conventions, and contribution guidance. Keep save files, generated game data, and machine-specific settings out of commits.

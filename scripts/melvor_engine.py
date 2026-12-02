@@ -11,7 +11,9 @@ import csv
 import io
 import json
 import os
+import random
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -41,12 +43,15 @@ def extract_field(obj, *keys, default=None):
 
 
 def load_world(save_path: Path):
-    """Initialize melvor2sim World pointed read-only at save_path."""
+    """Decode the selected save into the local simulator cache, then load it."""
     os.chdir(VENDOR_DIR)
-    import paths  # type: ignore
-
     resolved = save_path.resolve()
-    paths.find_save = lambda cli=None: resolved
+    subprocess.run(
+        [sys.executable, "-I", str(VENDOR_DIR / "read_save.py"), "--save", str(resolved)],
+        cwd=VENDOR_DIR,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
 
     # Suppress any progress prints from melvor2sim during initialization
     buf = io.StringIO()
@@ -124,7 +129,7 @@ def load_items_catalog(world) -> dict:
     items = {}
     csv_path = TABLES_DIR / "items.csv"
     if csv_path.exists():
-        with csv_path.open("r", encoding="utf-8", newline="") as f:
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 raw_id = row.get("id") or row.get("item_id") or row.get("item") or ""
@@ -161,7 +166,11 @@ def extract_bonuses_and_ranks(world, warnings: list):
     state = world.state
     objects_dir = TABLES_DIR / "objects"
 
-    ranks = getattr(world, "ranks", None) or getattr(world, "mastery_ranks", None)
+    ranks = (
+        getattr(world, "ranks", None)
+        or getattr(world, "mastery_ranks", None)
+        or state.get("mastery_ranks")
+    )
     if ranks is None:
         try:
             config = json.loads((TABLES_DIR / "entity_config.json").read_text(encoding="utf-8"))
@@ -170,11 +179,13 @@ def extract_bonuses_and_ranks(world, warnings: list):
             warnings.append(f"mastery_ranks fallback error: {ex}")
             ranks = {}
 
-    raw_bonuses = getattr(world, "bonuses", None)
-    if raw_bonuses is None:
+    # World.bonuses is a calculator wrapper; World.active holds the source rows.
+    raw_bonuses = getattr(world, "active", None)
+    if not isinstance(raw_bonuses, (list, dict)):
         try:
             bonus_sources = json.loads((TABLES_DIR / "bonus_sources.json").read_text(encoding="utf-8"))
-            raw_bonuses = read_save.active_bonuses(state, bonus_sources, ranks, objects_dir)
+            active_result = read_save.active_bonuses(state, bonus_sources, ranks, objects_dir)
+            raw_bonuses = active_result.get("active", []) if isinstance(active_result, dict) else active_result
         except Exception as ex:
             warnings.append(f"active_bonuses fallback error: {ex}")
             raw_bonuses = []
@@ -206,10 +217,13 @@ def extract_bonuses_and_ranks(world, warnings: list):
         for row in raw_bonuses:
             if not isinstance(row, dict):
                 continue
-            sk = extract_field(row, "skill", "target_skill", "scope", default="Global")
+            sk = extract_field(row, "skill", "target_skill", "scope", "entity", default="Global")
             stat = extract_field(row, "stat", "modifier", "key", "bonus", default="bonus")
-            val = extract_field(row, "value", "amount", "val", default=0)
-            src = extract_field(row, "source_name", "source", "name", "from", default="")
+            val = extract_field(row, "effective_value", "value", "amount", "val", default=0)
+            src = extract_field(row, "source_name", "source", "name", default="")
+            if not src:
+                source_id = extract_field(row, "source_id")
+                src = short_id(source_id) if source_id else extract_field(row, "via", "from", default="")
             stype = extract_field(row, "source_type", "type", "kind", default="")
             add_bonus(sk, stat, val, src, stype)
     elif isinstance(raw_bonuses, dict):
@@ -300,11 +314,14 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
 
         state = world.state
         bonuses = getattr(world, "bonuses", None)
-        reqs = getattr(world, "reqs", None)
-        if bonuses is not None and reqs is not None:
+        reqs = getattr(world, "reqs", None) or calculator.Requirements(state)
+        if bonuses is not None:
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rates = live_by_key or calculator.action_rates(raw_actions, state, bonuses, reqs)
+                rates = live_by_key
+                if not rates:
+                    rate_result = calculator.action_rates(raw_actions, state, bonuses, reqs)
+                    rates = rate_result[0] if isinstance(rate_result, tuple) else rate_result
                 if isinstance(rates, dict):
                     live_by_key = rates
                     gold_key = next(
@@ -344,8 +361,9 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
         if not skill:
             continue
         raw_id = str(extract_field(act, "id", "key", "action_id", default=""))
+        action_key = str(extract_field(act, "key", default=""))
         name = str(extract_field(act, "name", default=short_id(raw_id)))
-        lvl = int(extract_field(act, "level", "req_level", "level_req", default=1) or 1)
+        lvl = int(extract_field(act, "level_req", "level", "req_level", default=1) or 1)
         xp = float(extract_field(act, "xp", "base_xp", "skill_xp", default=0) or 0)
         ms = float(extract_field(act, "interval_ms", "ms", "base_ms", default=0) or 0)
         interval = ms / 1000.0 if ms > 0 else float(extract_field(act, "interval", "seconds", default=3.0) or 3.0)
@@ -356,7 +374,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
         for inp in extract_field(act, "inputs", "ingredients", default=[]) or []:
             if isinstance(inp, dict):
                 iid = extract_field(inp, "item", "id", "item_id")
-                qty = float(extract_field(inp, "qty", "quantity", "amount", default=1) or 1)
+                qty = float(extract_field(inp, "expected_qty", "qty", "quantity", "amount", default=1) or 1)
                 if iid:
                     inputs.append({"item": normalize_item_id(iid), "qty": qty})
 
@@ -369,10 +387,10 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
                 oid = extract_field(first_out, "item", "id", "item_id")
                 if oid:
                     output_item = normalize_item_id(oid)
-                    output_qty = float(extract_field(first_out, "qty", "quantity", "amount", default=1) or 1)
+                    output_qty = float(extract_field(first_out, "expected_qty", "qty", "quantity", "amount", default=1) or 1)
 
         # Match live rate & chain row if computed
-        key_candidates = [raw_id, f"{skill}:{raw_id}", f"{skill}:{short_id(raw_id)}", (skill, raw_id), (skill, short_id(raw_id))]
+        key_candidates = [action_key, raw_id, f"{skill}:{raw_id}", f"{skill}:{short_id(raw_id)}", (skill, raw_id), (skill, short_id(raw_id))]
         live_rate = next((live_by_key[k] for k in key_candidates if k in live_by_key), None)
         chain_row = next((chain_rows_by_key[k] for k in key_candidates if k in chain_rows_by_key), None)
 
@@ -390,9 +408,29 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
         if live_gp_hr is None and output_item and output_item in items_catalog and live_interval > 0:
             live_gp_hr = (items_catalog[output_item]["sell"] * output_qty / live_interval) * 3600.0
 
+        risk_damage = None
+        raw_extra = extract_field(act, "raw_extra", default={}) or {}
+        if skill == "Thieving":
+            risk_damage = extract_field(raw_extra, "Damage")
+        elif skill == "Agility":
+            obstacles = extract_field(raw_extra, "obstacles", default=[]) or []
+            risk_damage = max(
+                (extract_field(obstacle, "damage", default=0) or 0 for obstacle in obstacles if isinstance(obstacle, dict)),
+                default=0,
+            )
+        try:
+            unlocked = bool(reqs.action(act)[0]) if reqs is not None else False
+        except Exception:
+            unlocked = False
+        # The rate calculator only emits rows for actions that passed its
+        # requirement checks. Keep that result authoritative if the raw-action
+        # requirement shape differs from the normalized rate action.
+        unlocked = unlocked or live_rate is not None
+
         out_actions.append({
             "id": f"{skill.lower()}_{normalize_item_id(raw_id or name)}",
             "rawId": raw_id,
+            "actionKey": action_key,
             "skill": skill,
             "name": name,
             "level": lvl,
@@ -403,12 +441,278 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
             "outputItem": output_item,
             "outputQty": output_qty,
             "inputs": inputs,
+            "riskDamage": float(risk_damage) if isinstance(risk_damage, (int, float)) and risk_damage > 0 else None,
             "liveXpHr": round(float(live_xp_hr), 2) if isinstance(live_xp_hr, (int, float)) else None,
             "liveGpHr": round(float(live_gp_hr), 2) if isinstance(live_gp_hr, (int, float)) else None,
-            "unlocked": live_rate is not None,
+            "unlocked": unlocked,
         })
 
     return out_actions
+
+
+def extract_idle_safety(world, actions: list) -> dict:
+    """Expose save-derived combat stats and currently available dangerous activities."""
+    import calculator  # type: ignore
+    import combat as cmb  # type: ignore
+
+    state = world.state
+    reqs = calculator.Requirements(state)
+    setup = cmb.setup_from_state(state)
+    engine = world.engine(setup)
+    bank = state.get("bank") or {}
+
+    stance_id = engine.saved_stance if engine.saved_stance in engine.stances else None
+    if stance_id is None and engine.weapon_type:
+        stance_id = next((sid for sid in engine.weapon_type.get("Stances", []) if sid in engine.stances), None)
+    if stance_id is None:
+        stance_id = next(iter(engine.stances), None)
+    stance = engine.stances.get(stance_id) if stance_id else None
+    if stance is None:
+        return {"available": False, "reason": "No combat stance is present in the game data."}
+
+    player_damage_type = engine.weapon_cap.get("DamageType") or cmb.NS + "Normal"
+    player_element = (engine.weapon_cap.get("Elements") or [cmb.NS + "Neutral"])[0]
+    player_attacks = engine.normalized(engine.weapon_attacks)
+    direct_damage_taken = 0.0
+    hitpoints_level = engine.levels.get(cmb.NS + "Hitpoints", 1)
+    base_hp = 10 * hitpoints_level
+    max_hp = base_hp
+    found_player_stats = False
+
+    def player_mods_for(enemy_stance, enemy_element):
+        return (
+            engine.base_mods
+            + [cmb.norm_mod(b) for b in (stance.get("Bonuses") or {}).get("Component", [])]
+            + engine.triangle.get((stance["CombatStyle"], enemy_stance["CombatStyle"]), [])
+            + engine.elemental.get((player_element, enemy_element), [])
+        )
+
+    def requirements_met(rows):
+        return all(reqs.check_raw(row)[0] is True for row in rows or [])
+
+    combat_targets = []
+    for area_id, area in engine.areas.items():
+        if short_id(area.get("Category", "")) == "Quests" or not area.get("Enemies"):
+            continue
+        if engine.area_ok(area) is not True:
+            continue
+
+        passives = [engine.passives[pid]["Modifiers"] for pid in area.get("Passives") or [] if pid in engine.passives]
+        area_modifiers = [(area.get("Effect") or {}).get("Modifiers")] + passives
+        for enemy_id in area["Enemies"]:
+            enemy = engine.enemies.get(enemy_id)
+            if not enemy or not requirements_met(enemy.get("Requirements")) or not enemy.get("Stances"):
+                continue
+
+            enemy_stance_id = enemy["Stances"][0]["Stance"]
+            enemy_stance = engine.stances.get(enemy_stance_id)
+            if not enemy_stance:
+                continue
+            enemy_passives = [engine.passives[pid]["Modifiers"] for pid in enemy.get("Passives") or [] if pid in engine.passives]
+            enemy_mods = [
+                cmb.norm_mod(modifier)
+                for group in enemy_passives + area_modifiers
+                for modifier in (group or {}).get("Component") or []
+                if ((modifier.get("LocalContext") or {}).get("Component") or {}).get("Component") == "Enemy"
+            ]
+            player_mods = player_mods_for(enemy_stance, enemy.get("Element"))
+
+            player = cmb.Side(
+                engine, "player", True, engine.stats, engine.levels, engine.power, engine.protection,
+                player_mods, stance, player_element, player_damage_type, player_attacks, [], enemy_stance,
+            )
+            foe = cmb.Side(
+                engine, "enemy", False,
+                {row["Stat"]: row["Value"] for row in enemy["Stats"]["Stats"]},
+                {row["Key"]: row["Value"] for row in enemy["Levels"]},
+                {row["DamageType"]: row["Value"] for row in enemy["Stats"].get("PowerRatings") or []},
+                {row["DamageType"]: row["Value"] for row in enemy["Stats"].get("ProtectionRatings") or []},
+                enemy_mods, enemy_stance, enemy.get("Element"), enemy["DamageType"],
+                engine.normalized([(row["Attack"], row["Chance"]) for row in enemy.get("Attacks") or []]),
+                engine.triggers_from(enemy_passives + area_modifiers, "Enemy"), stance,
+            )
+            player.opp_damage_type, foe.opp_damage_type = enemy["DamageType"], player_damage_type
+            player._cache.clear()
+            foe._cache.clear()
+            player.reset()
+            foe.reset()
+            player_stats, enemy_stats = player.snap(), foe.snap()
+            if not found_player_stats:
+                max_hp = player_stats["hp"]
+                direct_damage_taken = player_stats["taken"]
+                found_player_stats = True
+            hit = cmb.Fight(engine, player, foe, random.Random(0)).modify(enemy_stats["max_hit"], foe, player, attack=False)
+            combat_targets.append({
+                "id": f"{area_id}|{enemy_id}",
+                "enemyId": enemy_id,
+                "areaId": area_id,
+                "name": enemy["DisplayName"],
+                "area": area["DisplayName"],
+                "maxHit": enemy_stats["max_hit"],
+                "damageAfterMitigation": hit,
+                "playerMaxHp": player_stats["hp"],
+                "damageReductionPct": round(-player_stats["taken"] * 100, 1),
+                "mitigationPct": round((1 - hit / max(1, enemy_stats["max_hit"])) * 100, 1),
+            })
+
+    threshold_modifier = cmb.total(engine.base_mods, "FlatAutoEatThreshold") + cmb.total(engine.base_mods, "GlobalFlatAutoEatThreshold")
+    auto_eat_pct = max(0.0, min(1.0, 0.25 + threshold_modifier))
+    for target in combat_targets:
+        target["autoEatThresholdPct"] = round(auto_eat_pct * 100, 1)
+        target["autoEatAtHp"] = round(auto_eat_pct * target["playerMaxHp"])
+    current_food_id = (state.get("food") or {}).get("food")
+    foods = []
+    for item_id, item in engine.items.items():
+        food = (item.get("Capabilities") or {}).get(cmb.NS + "Food")
+        qty = int(bank.get(item_id, 0) or 0)
+        if food and (qty > 0 or item_id == current_food_id):
+            foods.append({
+                "id": item_id,
+                "name": world.name(item_id),
+                "heal": int(food.get("BaseHealing", 0)),
+                "quantity": qty,
+                "equipped": item_id == current_food_id,
+            })
+    foods.sort(key=lambda food: (not food["equipped"], -food["heal"], food["name"]))
+
+    equipped_ids = {
+        slot.get("item") for slot in (state.get("equipment") or {}).values()
+        if isinstance(slot, dict) and slot.get("item")
+    }
+    available_upgrades = []
+    relevant_stats = {
+        "FlatMaxHitpoints", "PercentMaxHitpoints", "PercentDamageTaken",
+        "FlatResistance", "PercentResistance", "FlatProtectionRating", "PercentProtectionRating",
+    }
+    for item_id, item in engine.items.items():
+        quantity = int(bank.get(item_id, 0) or 0)
+        if quantity <= 0 or item_id in equipped_ids:
+            continue
+        equipment = (item.get("Capabilities") or {}).get(cmb.NS + "Equipment")
+        if not equipment or not requirements_met(equipment.get("Requirements")):
+            continue
+        bonuses = ((equipment.get("Bonuses") or {}).get("Component") or [])
+        summary = []
+        for bonus in bonuses:
+            modifier = cmb.norm_mod(bonus)
+            stat, value = modifier["stat"], modifier["value"]
+            if stat not in relevant_stats:
+                continue
+            if stat == "FlatMaxHitpoints" and value > 0:
+                summary.append(f"+{value:g} max HP")
+            elif stat == "PercentMaxHitpoints" and value > 0:
+                summary.append(f"+{value * 100:g}% max HP")
+            elif stat == "PercentDamageTaken" and value < 0:
+                summary.append(f"{-value * 100:g}% less damage taken")
+            elif stat in ("FlatResistance", "PercentResistance", "FlatProtectionRating", "PercentProtectionRating") and value > 0:
+                summary.append(f"{value * 100:g}% {stat}" if "Percent" in stat else f"+{value:g} {stat}")
+        if summary:
+            available_upgrades.append({"id": item_id, "name": world.name(item_id), "quantity": quantity, "bonuses": summary})
+
+    activity_targets = {"combat": combat_targets, "thieving": [], "agility": []}
+    for action in actions:
+        category = action.get("skill", "").lower()
+        if category not in ("thieving", "agility") or not action.get("unlocked") or not action.get("riskDamage"):
+            continue
+        after = max(1, round(action["riskDamage"] * (1 + direct_damage_taken)))
+        activity_targets[category].append({
+            "id": action["id"],
+            "name": action["name"],
+            "level": action["level"],
+            "maxHit": int(action["riskDamage"]),
+            "damageAfterMitigation": after,
+            "mitigationPct": round((1 - after / max(1, action["riskDamage"])) * 100, 1),
+        })
+
+    return {
+        "available": True,
+        "baseMaxHp": base_hp,
+        "maxHp": max_hp,
+        "hpBonus": max_hp - base_hp,
+        "damageReductionPct": round(-direct_damage_taken * 100, 1),
+        "autoEatThresholdPct": round(auto_eat_pct * 100, 1),
+        "autoEatAtHp": round(auto_eat_pct * max_hp),
+        "currentFoodId": current_food_id,
+        "foods": foods,
+        "availableUpgrades": available_upgrades[:12],
+        "activities": activity_targets,
+    }
+
+
+def cmd_safety(save_path: Path, target_id: str, food_id: str = "") -> dict:
+    """Run melvor2sim's combat survival estimate for one selected enemy and food."""
+    import combat as cmb  # type: ignore
+
+    world = load_world(save_path)
+    try:
+        area_id, enemy_id = target_id.split("|", 1)
+    except ValueError:
+        return {"ok": False, "error": "Invalid combat target."}
+
+    food_id = food_id or None
+    food_state = world.state.get("food")
+    if not isinstance(food_state, dict):
+        food_state = {}
+        world.state["food"] = food_state
+    if food_id:
+        food_item = world.items.get(food_id)
+        food_cap = ((food_item or {}).get("Capabilities") or {}).get(cmb.NS + "Food")
+        quantity = int((world.state.get("bank") or {}).get(food_id, 0) or 0)
+        if not food_cap or quantity <= 0:
+            return {"ok": False, "error": "Choose food currently available in the bank."}
+    food_state["food"] = food_id
+    setup = cmb.setup_from_state(world.state)
+
+    engine = world.engine(setup)
+    area = engine.areas.get(area_id)
+    enemy = engine.enemies.get(enemy_id)
+    if not area or not enemy or enemy_id not in (area.get("Enemies") or []):
+        return {"ok": False, "error": "That enemy is not in the selected area."}
+    if engine.area_ok(area) is not True or not engine.enemy_playable(enemy):
+        return {"ok": False, "error": "That area or enemy is not verified as unlocked in this save."}
+
+    safety = extract_idle_safety(world, [])
+    selected_target = next(
+        (target for target in safety.get("activities", {}).get("combat", []) if target["id"] == target_id),
+        None,
+    )
+    if not selected_target:
+        return {"ok": False, "error": "Safety stats for that target could not be calculated."}
+
+    stance_id = engine.saved_stance
+    if not stance_id or stance_id not in engine.stances:
+        stance_id = next(iter(engine.weapon_type.get("Stances", [])), None) if engine.weapon_type else None
+    if not stance_id:
+        return {"ok": False, "error": "No usable combat stance is available for the equipped weapon."}
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        result = engine.fight(area_id, enemy_id, stance_id, survival=True)
+    if not result:
+        return {"ok": False, "error": "The combat simulator could not model this fight with the current equipment."}
+    combat_result = result.get("combat") or {}
+    return {
+        "ok": True,
+        "targetId": target_id,
+        "foodId": food_id,
+        "survival": combat_result.get("survival"),
+        "combat": {
+            "maxHit": combat_result.get("enemy_max_hit"),
+            "playerHp": combat_result.get("player_hp"),
+            "damageTakenPerKill": combat_result.get("damage_taken"),
+            "food": combat_result.get("food"),
+        },
+        "loadoutStats": {
+            "baseMaxHp": safety.get("baseMaxHp"),
+            "maxHp": selected_target.get("playerMaxHp"),
+            "hpBonus": selected_target.get("playerMaxHp", 0) - safety.get("baseMaxHp", 0),
+            "damageReductionPct": selected_target.get("damageReductionPct"),
+            "autoEatThresholdPct": selected_target.get("autoEatThresholdPct"),
+            "autoEatAtHp": selected_target.get("autoEatAtHp"),
+            "target": selected_target,
+        },
+        "simulatedKills": engine.kills,
+        "note": result.get("note"),
+    }
 
 
 def normalize_plan_result(res: dict, skill: str, target: int, current_level: int, current_xp: float) -> dict:
@@ -420,6 +724,18 @@ def normalize_plan_result(res: dict, skill: str, target: int, current_level: int
 
     raw_steps = extract_field(res, "steps", "stages", "segments", "plan", default=[]) or []
     stages = []
+
+    def skill_value(value):
+        if isinstance(value, dict):
+            return next(
+                (
+                    amount
+                    for key, amount in value.items()
+                    if short_id(key).casefold() == skill.casefold()
+                ),
+                0,
+            )
+        return value
 
     for st in raw_steps:
         if not isinstance(st, dict):
@@ -447,6 +763,8 @@ def normalize_plan_result(res: dict, skill: str, target: int, current_level: int
         # XP & rates
         xp_gain = extract_field(st, "xp", "xp_gained", "skill_xp", "target_xp")
         xp_hr = extract_field(st, "xp_hr", "xp_per_hr", "xp_per_hour", "rate")
+        xp_gain = skill_value(xp_gain)
+        xp_hr = skill_value(xp_hr)
         if xp_gain is None and xp_hr is not None and hrs > 0:
             xp_gain = float(xp_hr) * hrs
         if xp_hr is None and xp_gain is not None and hrs > 0:
@@ -593,6 +911,11 @@ def cmd_profile(save_path: Path):
     items_catalog = load_items_catalog(world)
     bonuses_by_skill, mastery_ranks = extract_bonuses_and_ranks(world, warnings)
     actions = extract_live_actions(world, items_catalog, warnings)
+    try:
+        safety = extract_idle_safety(world, actions)
+    except Exception as ex:
+        warnings.append(f"idle safety data unavailable: {ex}")
+        safety = {"available": False, "reason": "Safety data could not be read from this save."}
 
     # Ensure every owned bank item exists in items_catalog
     for norm_id in bank.keys():
@@ -614,6 +937,7 @@ def cmd_profile(save_path: Path):
         "bank": bank,
         "items": items_catalog,
         "actions": actions,
+        "safety": safety,
         "bonusesBySkill": bonuses_by_skill,
         "masteryRanks": mastery_ranks,
         "warnings": warnings,
@@ -673,17 +997,21 @@ def cmd_plan(save_path: Path, skill: str, target: int, mode: str):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cmd", choices=["profile", "plan"], required=True)
+    parser.add_argument("--cmd", choices=["profile", "plan", "safety"], required=True)
     parser.add_argument("--save", required=True)
     parser.add_argument("--skill", default="Woodcutting")
     parser.add_argument("--target", type=int, default=80)
     parser.add_argument("--mode", default="self_sufficient")
+    parser.add_argument("--activity-id", default="")
+    parser.add_argument("--food", default="")
     parser.add_argument("--raw", action="store_true")
     args = parser.parse_args()
 
     save_path = Path(args.save)
     if args.cmd == "profile":
         out = cmd_profile(save_path)
+    elif args.cmd == "safety":
+        out = cmd_safety(save_path, args.activity_id, args.food)
     else:
         if args.raw:
             world = load_world(save_path)

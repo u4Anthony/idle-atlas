@@ -51,23 +51,37 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     [selectedSaveId]
   );
 
+  const fetchSafety = useCallback(
+    async ({ activityId, foodId = '' }) => {
+      const params = new URLSearchParams({ activity: activityId, food: foodId });
+      if (selectedSaveId) params.set('id', selectedSaveId);
+      const res = await fetch(`/api/melvor/safety?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to simulate idle safety');
+      }
+      return data;
+    },
+    [selectedSaveId]
+  );
+
   useEffect(() => {
     if (!enabled) return;
     fetch('/api/melvor/saves')
       .then((r) => r.json())
       .then((data) => {
         setSaves(data.saves || []);
-        if (data.saves?.length && !selectedSaveId) {
-          setSelectedSaveId(data.saves[0].id);
+        if (data.saves?.length) {
+          setSelectedSaveId((currentId) => currentId || data.saves[0].id);
         }
       })
       .catch((err) => setError(err.message));
   }, [enabled]);
 
   useEffect(() => {
-    if (enabled && selectedSaveId) {
-      fetchProfile(selectedSaveId);
-    }
+    if (!enabled || !selectedSaveId) return;
+    const timer = setTimeout(() => fetchProfile(selectedSaveId), 0);
+    return () => clearTimeout(timer);
   }, [enabled, selectedSaveId, fetchProfile]);
 
   useEffect(() => {
@@ -111,5 +125,6 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     error,
     syncNow: () => fetchProfile(selectedSaveId, true),
     fetchPlan,
+    fetchSafety,
   };
 }

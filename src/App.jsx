@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Sparkles, Coins, Clock, Shield, User, Database, ChevronRight,
+  Sparkles, Coins, Clock, Shield, Database,
   AlertTriangle, CheckCircle2, Lock, Unlock, Download, Upload,
-  TrendingUp, Layers, Zap, Target, Flame, Sword, Pickaxe,
-  Trees, Fish, Eye, Compass, Plus, Trash2, RotateCcw, Copy,
-  Check, Menu, X, Info, ArrowRight, Package, Calculator, RefreshCw,
+  TrendingUp, Layers, Zap, Plus, Copy,
+  Menu, X, Info, Package, RefreshCw,
   Loader2, Search
 } from 'lucide-react';
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
@@ -14,7 +13,6 @@ import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
 // ============================================================================
 
 const MAX_LEVEL = 120;
-const EA_CAP_LEVEL = 99;
 const PET_DENOMINATOR = 13034431; // Exact Lv 99 XP
 
 /**
@@ -394,10 +392,6 @@ const STORAGE_KEY = 'mi2_optimizer_state_v1';
 
 const buildInitialState = (presetKey = 'mid') => {
   const p = PRESETS[presetKey];
-  const keepList = {};
-  Object.entries(DEFAULT_ITEMS).forEach(([id, item]) => {
-    if (item.keepDefault) keepList[id] = true;
-  });
   return {
     presetKey,
     gp: p.gp,
@@ -406,7 +400,8 @@ const buildInitialState = (presetKey = 'mid') => {
     modifiers: { ...p.modifiers },
     skills: JSON.parse(JSON.stringify(p.skills)),
     bank: { ...p.bank },
-    keepList,
+    keepList: {},
+    keepListVersion: 1,
     customActions: [],
   };
 };
@@ -576,6 +571,7 @@ export default function App() {
     actions: null,
     bonusesBySkill: {},
     masteryRanks: {},
+    safety: null,
     warnings: [],
   });
 
@@ -592,7 +588,7 @@ export default function App() {
     setTimeout(() => setToast(null), 3000);
   }, []);
 
-  // Merge live macOS .sav updates into unified optimizer state without wiping targets/keep-list
+  // Apply full live save snapshots without wiping targets or keep-list settings.
   const handleLiveProfile = useCallback((incoming) => {
     if (!incoming) return;
 
@@ -603,6 +599,7 @@ export default function App() {
         actions: incoming.actions || prev.actions,
         bonusesBySkill: incoming.bonusesBySkill || prev.bonusesBySkill,
         masteryRanks: incoming.masteryRanks || prev.masteryRanks,
+        safety: incoming.safety || prev.safety,
         warnings: incoming.warnings || [],
       }));
     }
@@ -655,15 +652,13 @@ export default function App() {
       }
 
       if (incoming.bank && typeof incoming.bank === 'object') {
-        let bankChanged = false;
-        const nextBank = { ...prev.bank };
-
-        Object.entries(incoming.bank).forEach(([itemId, qty]) => {
-          if (typeof qty === 'number' && !Number.isNaN(qty)) {
-            nextBank[itemId] = Math.max(0, Math.floor(qty));
-            bankChanged = true;
-          }
-        });
+        const nextBank = Object.fromEntries(
+          Object.entries(incoming.bank)
+            .filter(([, qty]) => typeof qty === 'number' && Number.isFinite(qty))
+            .map(([itemId, qty]) => [itemId, Math.max(0, Math.floor(qty))])
+        );
+        const bankChanged = Object.keys(prev.bank).length !== Object.keys(nextBank).length
+          || Object.entries(nextBank).some(([itemId, qty]) => prev.bank[itemId] !== qty);
 
         if (bankChanged) {
           next.bank = nextBank;
@@ -741,10 +736,10 @@ export default function App() {
   const syncTooltip = liveSync.error
     ? `Sync error: ${liveSync.error}`
     : liveSync.decoderMode === 'builtin-inspector'
-    ? 'Watching macOS saves (add scripts/melvor_engine.py for full dynamic decoding)'
+    ? 'Watching saves with the built-in profile reader'
     : liveSync.decoderMode
     ? `Live sync active (${liveSync.decoderMode})`
-    : 'Toggle macOS live save sync';
+    : 'Toggle live save sync';
 
   const isDynamicLive = liveSyncEnabled && liveSync.status === 'connected' && Boolean(liveCatalog.actions);
 
@@ -765,8 +760,8 @@ export default function App() {
               <Sparkles size={19} className="text-slate-950" />
             </div>
             <div>
-              <h1 className="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-2">
-                Melvor Idle 2 Optimizer
+              <h1 className="text-base sm:text-lg font-semibold tracking-tight text-white flex items-center gap-2">
+                <span className="font-serif">Idle Atlas</span>
                 {liveCatalog.character ? (
                   <span className="hidden sm:inline-block text-[10px] tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                     {liveCatalog.character}
@@ -780,13 +775,13 @@ export default function App() {
               <p className="text-[11px] text-slate-400 hidden sm:block">
                 {isDynamicLive
                   ? `Dynamic Engine • ${liveCatalog.actions.length.toLocaleString()} Unpacked Actions • ${activeBonusCount} Active Bonuses`
-                  : '60Hz Tick Math • 25 Skills • Compounding Preservation'}
+                  : 'Melvor Idle 2 companion • progression, bank & combat planning'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center flex-wrap gap-2 sm:gap-3">
-            {/* macOS Live Save Sync Pill */}
+            {/* Live Save Sync Pill */}
             <div
               title={syncTooltip}
               className="flex items-center gap-2 text-xs bg-[#0b0f17] border border-slate-700/90 px-2.5 py-1.5 rounded-lg"
@@ -943,7 +938,7 @@ export default function App() {
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 pt-1 leading-relaxed">
-                  Reading Astrology nodes, Shop gear, Toolbelts & Mastery directly from your macOS save.
+                  Reading Astrology nodes, Shop gear, Toolbelts & Mastery from the selected save.
                 </p>
               </>
             ) : (
@@ -1006,7 +1001,7 @@ export default function App() {
             />
           )}
           {activeTab === 'roi' && (
-            <RoiCombatWorkspace state={state} />
+            <RoiCombatWorkspace state={state} liveCatalog={liveCatalog} fetchSafety={liveSync.fetchSafety} />
           )}
           {activeTab === 'profile' && (
             <ProfileBankWorkspace
@@ -1101,17 +1096,23 @@ function SkillLevelingWorkspace({
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState(null);
 
-  // Declared BEFORE useEffect so currentSkill is never accessed in TDZ
-  const currentSkill = state.skills[selectedSkill] || { level: 1, xp: 0 };
+  const currentSkill = useMemo(
+    () => state.skills[selectedSkill] || { level: 1, xp: 0 },
+    [state.skills, selectedSkill]
+  );
+  const {
+    status: liveSyncStatus,
+    selectedSaveId,
+    lastSyncedAt,
+    fetchPlan: fetchLivePlan,
+  } = liveSync;
   const mods = useMemo(() => getEffectiveModifiers(state), [state]);
 
   useEffect(() => {
-    if (!liveSyncEnabled || liveSync.status !== 'connected' || !liveSync.fetchPlan) {
-      setLivePlan(null);
+    if (!liveSyncEnabled || liveSyncStatus !== 'connected' || !fetchLivePlan) {
       return;
     }
     if (targetLevel <= (currentSkill.level || 1)) {
-      setLivePlan(null);
       return;
     }
 
@@ -1120,7 +1121,7 @@ function SkillLevelingWorkspace({
       setPlanLoading(true);
       setPlanError(null);
       try {
-        const res = await liveSync.fetchPlan({
+        const res = await fetchLivePlan({
           skill: selectedSkill,
           target: targetLevel,
           mode,
@@ -1142,15 +1143,24 @@ function SkillLevelingWorkspace({
     };
   }, [
     liveSyncEnabled,
-    liveSync.status,
-    liveSync.selectedSaveId,
-    liveSync.lastSyncedAt,
-    liveSync.fetchPlan,
+    liveSyncStatus,
+    selectedSaveId,
+    lastSyncedAt,
+    fetchLivePlan,
     selectedSkill,
     targetLevel,
     mode,
     currentSkill.level,
   ]);
+
+  const hasLivePlan = Boolean(
+    livePlan
+    && livePlan.skill === selectedSkill
+    && livePlan.targetLevel === targetLevel
+    && targetLevel > (currentSkill.level || 1)
+    && liveSyncEnabled
+    && liveSync.status === 'connected'
+  );
 
   const updateCurrentLevel = (lvl) => {
     const clamped = Math.max(1, Math.min(MAX_LEVEL, Number(lvl) || 1));
@@ -1293,7 +1303,7 @@ function SkillLevelingWorkspace({
     };
   }, [currentSkill, targetLevel, skillActions, allActions, items, mods, mode, state.bank, state.thugChestKey, meetsSecondaryReq]);
 
-  const activePlan = livePlan || fallbackPlan;
+  const activePlan = hasLivePlan ? livePlan : fallbackPlan;
   const stages = activePlan.stages || [];
   const remainingXp = activePlan.remainingXp || 0;
   const totalHours = activePlan.totalHours || 0;
@@ -1318,7 +1328,7 @@ function SkillLevelingWorkspace({
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             Skill Leveling Optimizer
-            {livePlan && (
+            {hasLivePlan && (
               <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                 Live Save Engine
               </span>
@@ -1649,7 +1659,7 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
       .filter((a) => {
         if (!onlyUnlocked) return true;
         const meetsLvl = (state.skills[a.skill]?.level || 1) >= a.level;
-        return a.rawId ? a.unlocked !== false && meetsLvl : meetsLvl;
+        return a.rawId ? a.unlocked === true && meetsLvl : meetsLvl;
       })
       .map((a) => evaluateAction(a, allActions, items, mods, state.thugChestKey))
       .filter((e) => e.netGpHr > 0)
@@ -1804,7 +1814,11 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
           <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-bold text-white">Top Sustainable Methods (Net GP/hr)</h3>
             <div className="space-y-2.5">
-              {top8.map((row) => {
+              {top8.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  No sellable methods are available for these filters. Check live save sync and item sale values.
+                </p>
+              ) : top8.map((row) => {
                 const pct = Math.max(4, (row.netGpHr / maxChartGp) * 100);
                 return (
                   <div key={row.action.id} className="space-y-1">
@@ -1841,6 +1855,13 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
+                {rankedLoops.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-4 text-center text-slate-400">
+                      No sustainable methods match the current filters.
+                    </td>
+                  </tr>
+                )}
                 {rankedLoops.slice(0, 20).map((r) => (
                   <tr key={r.action.id} className="hover:bg-slate-800/30">
                     <td className="py-2.5 pr-3 font-semibold text-white">{r.action.name}</td>
@@ -1947,11 +1968,12 @@ function AfkPlannerWorkspace({ state, allActions, items = DEFAULT_ITEMS }) {
       allActions
         .filter((a) => {
           const meetsLvl = (state.skills[a.skill]?.level || 1) >= a.level;
-          return a.rawId ? a.unlocked !== false && meetsLvl : meetsLvl;
+          return a.rawId ? a.unlocked === true && meetsLvl : meetsLvl;
         })
         .sort((a, b) => a.skill.localeCompare(b.skill) || a.level - b.level || a.name.localeCompare(b.name)),
     [allActions, state.skills]
   );
+  const actionSkills = [...new Set(unlockedActions.map((action) => action.skill))];
 
   // Auto-recommend best uninterrupted AFK action for the window
   const chosenAction = useMemo(() => {
@@ -2086,12 +2108,19 @@ function AfkPlannerWorkspace({ state, allActions, items = DEFAULT_ITEMS }) {
             className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
           >
             <option value="auto">Auto-Recommend Best Uninterrupted AFK Action</option>
-            {unlockedActions.map((a) => (
-              <option key={a.id} value={a.id}>
-                [{a.skill} {a.level}] {a.name}
-              </option>
+            {actionSkills.map((skill) => (
+              <optgroup key={skill} label={skill}>
+                {unlockedActions.filter((action) => action.skill === skill).map((action) => (
+                  <option key={action.id} value={action.id}>
+                    [Lv {action.level}] {action.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
+          {unlockedActions.length === 0 && (
+            <p className="mt-2 text-xs text-slate-400">No unlocked actions were found in the current save.</p>
+          )}
         </div>
       </div>
 
@@ -2148,30 +2177,71 @@ const ROI_PRESETS = [
   { name: 'Astrology Star Forge', gpCost: 50000, prepHrs: 4, baseGpHr: 85000, gainGpHr: 24000 },
 ];
 
-function RoiCombatWorkspace({ state }) {
+function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
   const [roi, setRoi] = useState(ROI_PRESETS[0]);
   const totalCapitalCost = roi.gpCost + roi.prepHrs * roi.baseGpHr;
   const breakEvenHours = roi.gainGpHr > 0 ? totalCapitalCost / roi.gainGpHr : Infinity;
   const net24h = roi.gainGpHr * 24 - totalCapitalCost;
   const net7d = roi.gainGpHr * 168 - totalCapitalCost;
-
-  const [maxHp, setMaxHp] = useState(650);
-  const [drPct, setDrPct] = useState(24);
-  const [aePct, setAePct] = useState(40);
-  const [enemyMaxHit, setEnemyMaxHit] = useState(310);
-
-  const reducedHit = Math.floor(enemyMaxHit * (1 - drPct / 100));
-  const aeThreshold = Math.floor(maxHp * (aePct / 100));
-  const isSafe = reducedHit <= aeThreshold;
-  const hpNeeded = Math.ceil(reducedHit / (aePct / 100));
+  const liveSafety = liveCatalog?.safety;
+  const [activityGroup, setActivityGroup] = useState('combat');
+  const [targetId, setTargetId] = useState('');
+  const [foodChoice, setFoodChoice] = useState('');
+  const [safetySimulation, setSafetySimulation] = useState(null);
+  const [safetyError, setSafetyError] = useState('');
+  const [safetyLoading, setSafetyLoading] = useState(false);
+  const targets = liveSafety?.activities?.[activityGroup] || [];
+  const selectedTarget = targets.find((target) => target.id === targetId) || targets[0];
+  const foods = liveSafety?.foods || [];
+  const defaultFood = foods.find((food) => food.id === liveSafety?.currentFoodId)
+    || foods.find((food) => food.equipped)
+    || foods[0];
+  const selectedFood = foodChoice === 'none' ? null : foods.find((food) => food.id === foodChoice) || defaultFood;
+  const selectedFoodId = selectedFood?.id || '';
+  const simulationMatches = safetySimulation?.targetId === selectedTarget?.id
+    && safetySimulation?.foodId === (selectedFoodId || null);
+  const simulatedStats = simulationMatches ? safetySimulation?.loadoutStats : null;
+  const measuredTarget = simulatedStats?.target || selectedTarget;
+  const maxHp = measuredTarget?.playerMaxHp
+    || simulatedStats?.maxHp
+    || liveSafety?.maxHp
+    || 10 * (state.skills.Hitpoints?.level || 1);
+  const baseMaxHp = simulatedStats?.baseMaxHp || liveSafety?.baseMaxHp || maxHp;
+  const hpBonus = simulatedStats?.hpBonus ?? (maxHp - baseMaxHp);
+  const autoEatPct = measuredTarget?.autoEatThresholdPct ?? simulatedStats?.autoEatThresholdPct ?? liveSafety?.autoEatThresholdPct;
+  const autoEatAtHp = measuredTarget?.autoEatAtHp ?? simulatedStats?.autoEatAtHp ?? liveSafety?.autoEatAtHp;
+  const damageReductionPct = measuredTarget?.damageReductionPct ?? simulatedStats?.damageReductionPct ?? liveSafety?.damageReductionPct;
+  const damageReductionLabel = typeof damageReductionPct === 'number'
+    ? damageReductionPct >= 0
+      ? `${damageReductionPct.toFixed(1)}% less damage taken`
+      : `${Math.abs(damageReductionPct).toFixed(1)}% more damage taken`
+    : 'Sync save';
+  const targetDamage = Number(measuredTarget?.damageAfterMitigation ?? selectedTarget?.maxHit ?? 0);
+  const hpAfterHit = Math.max(0, maxHp - targetDamage);
+  const oneHitSurvivable = targetDamage < maxHp;
+  const foodTriggers = autoEatAtHp !== undefined && hpAfterHit <= autoEatAtHp;
+  const runSafetySimulation = async () => {
+    if (activityGroup !== 'combat' || !selectedTarget || !fetchSafety) return;
+    setSafetyLoading(true);
+    setSafetyError('');
+    setSafetySimulation(null);
+    try {
+      const result = await fetchSafety({ activityId: selectedTarget.id, foodId: selectedFoodId });
+      setSafetySimulation(result);
+    } catch (error) {
+      setSafetyError(error.message || 'The combat simulation could not run.');
+    } finally {
+      setSafetyLoading(false);
+    }
+  };
 
   const [dropDenom, setDropDenom] = useState(250);
   const [killsPerHr, setKillsPerHr] = useState(180);
   const p = 1 / Math.max(1, dropDenom);
   const meanKills = dropDenom;
-  const p50 = Math.ceil(Math.log(0.5) / Math.log(1 - p));
-  const p90 = Math.ceil(Math.log(0.1) / Math.log(1 - p));
-  const p99 = Math.ceil(Math.log(0.01) / Math.log(1 - p));
+  const p50 = dropDenom === 1 ? 1 : Math.ceil(Math.log(0.5) / Math.log(1 - p));
+  const p90 = dropDenom === 1 ? 1 : Math.ceil(Math.log(0.1) / Math.log(1 - p));
+  const p99 = dropDenom === 1 ? 1 : Math.ceil(Math.log(0.01) / Math.log(1 - p));
 
   const unlocks = [
     { name: 'Astrology Unlock', req: 'Woodcutting 8', ok: (state.skills.Woodcutting?.level || 1) >= 8 },
@@ -2205,6 +2275,10 @@ function RoiCombatWorkspace({ state }) {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white">Upgrade ROI & Payback Calculator</h3>
           </div>
+          <p className="text-xs leading-relaxed text-slate-400">
+            Choose an example or enter your own numbers. Break-even = (GP cost + prep hours × baseline GP/hr) ÷ added GP/hr.
+            The 24-hour and 7-day totals assume the added rate stays constant.
+          </p>
           <div className="flex flex-wrap gap-1.5">
             {ROI_PRESETS.map((pr) => (
               <button
@@ -2277,38 +2351,196 @@ function RoiCombatWorkspace({ state }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-4">
           <h3 className="text-sm font-bold text-white">Can I Idle? (Auto-Eat Safety)</h3>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <NumField label="Max HP" value={maxHp} onChange={setMaxHp} />
-            <NumField label="Damage Reduction %" value={drPct} onChange={setDrPct} />
-            <NumField label="Auto-Eat Threshold %" value={aePct} onChange={setAePct} />
-            <NumField label="Enemy Max Hit" value={enemyMaxHit} onChange={setEnemyMaxHit} />
-          </div>
-          <div
-            className={`p-3.5 rounded-xl border text-xs flex items-center justify-between ${
-              isSafe
-                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
-            }`}
-          >
-            <div>
-              <div className="font-bold text-sm">{isSafe ? 'SAFE TO IDLE' : 'UNSAFE — RISK OF DEATH'}</div>
-              <div>
-                Reduced Max Hit: <b>{reducedHit}</b> vs Auto-Eat: <b>{aeThreshold}</b>
+          <p className="text-xs leading-relaxed text-slate-400">
+            HP, auto-eat settings, gear, and available targets come from the live save. Select a task, then a target.
+            Combat simulation uses one chosen bank food in the game’s food slot.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label className="block">
+              <span className="mb-1 block text-slate-400">Task</span>
+              <select
+                value={activityGroup}
+                onChange={(event) => {
+                  setActivityGroup(event.target.value);
+                  setTargetId('');
+                  setSafetySimulation(null);
+                  setSafetyError('');
+                }}
+                className="w-full bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
+              >
+                <option value="combat">Combat / Slayer</option>
+                <option value="thieving">Thieving</option>
+                <option value="agility">Agility</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-slate-400">Enemy or activity</span>
+              <select
+                value={selectedTarget?.id || ''}
+                onChange={(event) => {
+                  setTargetId(event.target.value);
+                  setSafetySimulation(null);
+                  setSafetyError('');
+                }}
+                disabled={targets.length === 0}
+                className="w-full bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-2 text-white disabled:opacity-60"
+              >
+                {targets.length === 0 ? <option value="">No unlocked targets in live save</option> : null}
+                {targets.map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {activityGroup === 'combat' ? `${target.area} — ${target.name}` : `[Lv ${target.level}] ${target.name}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1 block text-slate-400">Food for the single food slot</span>
+              <select
+                value={foodChoice || selectedFood?.id || 'none'}
+                onChange={(event) => {
+                  setFoodChoice(event.target.value);
+                  setSafetySimulation(null);
+                  setSafetyError('');
+                }}
+                className="w-full bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
+              >
+                <option value="none">No food</option>
+                {foods.map((food) => (
+                  <option key={food.id} value={food.id}>
+                    {food.name} · {fmtExact(food.quantity)} owned · {food.heal} base HP
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:col-span-2">
+              <div className="rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+                <div className="text-slate-500">Max HP</div>
+                <div className="font-mono font-semibold text-slate-100">
+                  {liveSafety?.available ? fmtExact(maxHp) : `${fmtExact(maxHp)} est.`}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {liveSafety?.available && hpBonus > 0
+                    ? `+${fmtExact(hpBonus)} from gear/bonuses`
+                    : `Base: ${fmtExact(baseMaxHp)}`}
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+                <div className="text-slate-500">Current damage modifier</div>
+                <div className="font-mono font-semibold text-slate-100">{damageReductionLabel}</div>
+              </div>
+              <div className="rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+                <div className="text-slate-500">Auto-eat threshold</div>
+                <div className="font-mono font-semibold text-slate-100">
+                  {autoEatPct === undefined ? 'Sync save' : `${autoEatPct}% · ${fmtExact(autoEatAtHp)} HP`}
+                </div>
               </div>
             </div>
-            {!isSafe && (
-              <div className="text-right">
-                Need <b>{hpNeeded} HP</b>
-              </div>
-            )}
           </div>
+          {selectedTarget ? (
+            <div className="rounded-lg bg-[#0b0f17] border border-slate-800 p-3 text-xs space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-400">Target max hit after current mitigation</span>
+                <span className="font-mono font-semibold text-slate-100">{fmtExact(targetDamage)} HP</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-400">HP remaining after one max hit</span>
+                <span className={`font-mono font-semibold ${oneHitSurvivable ? 'text-emerald-300' : 'text-rose-300'}`}>
+                  {oneHitSurvivable ? fmtExact(hpAfterHit) : 'Would be fatal'}
+                </span>
+              </div>
+              {selectedFood && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-400">Selected food</span>
+                  <span className="text-slate-200">{selectedFood.name} · {fmtExact(selectedFood.quantity)} owned · {selectedFood.heal} HP each</span>
+                </div>
+              )}
+              {autoEatPct !== undefined && (
+                <p className="pt-1 text-slate-400">
+                  {foodTriggers ? 'This hit crosses the auto-eat threshold.' : 'This hit does not cross the auto-eat threshold.'}
+                  {foodTriggers && !selectedFood ? ' No food is selected.' : ''}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">
+              {liveSafety?.available
+                ? 'No unlocked targets are available for this task.'
+                : liveSafety?.reason || 'Connect to a live save to load unlocked targets and combat stats.'}
+            </p>
+          )}
+          {activityGroup === 'combat' && selectedTarget && (
+            <button
+              type="button"
+              onClick={runSafetySimulation}
+              disabled={safetyLoading || !fetchSafety}
+              className="rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:cursor-wait disabled:opacity-60"
+            >
+              {safetyLoading ? 'Simulating sampled fights…' : 'Run combat survival simulation'}
+            </button>
+          )}
+          {safetyError && <p role="alert" className="text-xs text-rose-300">{safetyError}</p>}
+          {activityGroup !== 'combat' && selectedTarget && (
+            <p className="text-xs text-slate-400">
+              This is a worst-failure-hit estimate. Continuous food use and survival simulation are currently available for combat targets only.
+            </p>
+          )}
+          {simulationMatches && safetySimulation?.survival && (
+            <div className={`rounded-lg border p-3 text-xs ${
+              safetySimulation.survival.verdict === 'death' || safetySimulation.survival.verdict === 'runs_out'
+                ? 'border-rose-500/40 bg-rose-950/30 text-rose-100'
+                : 'border-emerald-500/35 bg-emerald-950/25 text-emerald-100'
+            }`}>
+              <strong className="block text-sm">
+                {safetySimulation.survival.verdict === 'death'
+                  ? 'Deaths observed in the combat simulation'
+                  : safetySimulation.survival.verdict === 'runs_out'
+                    ? 'Food runs out before survival is assured'
+                    : safetySimulation.survival.verdict === 'eats'
+                      ? 'Food was used; no deaths observed in the sample'
+                      : 'No food use or deaths observed in the sample'}
+              </strong>
+              <p className="mt-1">
+                {safetySimulation.survival.food_per_hr > 0
+                  ? `${safetySimulation.survival.food_per_hr.toFixed(1)} food/hr · `
+                  : ''}
+                {safetySimulation.survival.hours_food_lasts != null
+                  ? `banked food lasts about ${safetySimulation.survival.hours_food_lasts.toFixed(1)} hours`
+                  : 'food stock did not run out in the estimate'}
+                {safetySimulation.survival.minutes_after_food != null
+                  ? ` · death estimate ${fmtTime(safetySimulation.survival.minutes_after_food / 60)} after food runs out`
+                  : ''}
+              </p>
+              <p className="mt-1 text-slate-300">
+                Simulator sample: {fmtExact(safetySimulation.simulatedKills)} kills. Results are an estimate; see any model limits noted by the game-data simulator.
+                {safetySimulation.note ? ` ${safetySimulation.note}` : ''}
+              </p>
+            </div>
+          )}
+          {liveSafety?.available && liveSafety.availableUpgrades?.length > 0 && (
+            <div className="border-t border-slate-800 pt-3">
+              <div className="mb-2 text-xs font-semibold text-slate-300">Owned, unlocked defensive upgrades in the bank</div>
+              <ul className="space-y-1 text-xs text-slate-400">
+                {liveSafety.availableUpgrades.slice(0, 6).map((upgrade) => (
+                  <li key={upgrade.id}>{upgrade.name}: {upgrade.bonuses.join(', ')}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            The hit check shows one worst-case hit. Combat simulation samples repeated fights with the selected food and saved combat setup; it does not guarantee future drops, conditional effects, or activity outside the sampled fight model.
+          </p>
         </div>
 
         <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-4">
           <h3 className="text-sm font-bold text-white">Rare Drop Dry-Streak Calculator</h3>
+          <p className="text-xs leading-relaxed text-slate-400">
+            Enter a one-in-N drop chance and your steady kills or actions per hour. Expected (mean) is the long-run average;
+            the median is the attempt count where half of runs have found one. “90% dry” means a 10% chance you still have no drop by then.
+            Times assume the supplied rate stays constant.
+          </p>
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <NumField label="Drop Rate (1 in N)" value={dropDenom} onChange={setDropDenom} />
-            <NumField label="Kills / Actions per Hr" value={killsPerHr} onChange={setKillsPerHr} />
+            <NumField label="Drop Rate (1 in N)" value={dropDenom} onChange={(value) => setDropDenom(Math.max(1, value))} />
+            <NumField label="Kills / Actions per Hr" value={killsPerHr} onChange={(value) => setKillsPerHr(Math.max(1, value))} />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <KpiCard label="Expected (Mean)" value={fmtTime(meanKills / killsPerHr)} sub={`${fmtExact(meanKills)} kills`} accent="text-sky-400" compact />
@@ -2399,7 +2631,7 @@ function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCata
         <h2 className="text-xl font-bold text-white">Character Profile, Bank & Data Editor</h2>
         <p className="text-xs text-slate-400">
           {liveCatalog?.actions
-            ? 'Live Sync automatically keeps your levels, GP, bank, and per-skill modifiers up to date from macOS saves.'
+            ? 'Live Sync keeps your levels, GP, bank, and per-skill modifiers up to date from the selected save.'
             : "All edits auto-save to your browser's localStorage and immediately update every optimizer."}
         </p>
       </div>
@@ -2487,6 +2719,37 @@ function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCata
             </label>
           </div>
         </div>
+        <p className="text-xs leading-relaxed text-slate-400">
+          Protected items are excluded from bank liquidation recommendations. New profiles start with no protected items; each lock is controlled here.
+        </p>
+        {!state.keepListVersion && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-xs text-amber-100">
+            <span>Older versions may have preselected suggested items such as Feathers. Review those locks before using liquidation.</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setState((prev) => ({ ...prev, keepListVersion: 1 }))}
+                className="rounded-md border border-slate-700 px-2 py-1 text-slate-200 hover:border-slate-500"
+              >
+                Keep current locks
+              </button>
+              <button
+                type="button"
+                onClick={() => setState((prev) => ({
+                  ...prev,
+                  keepList: {
+                    ...prev.keepList,
+                    ...Object.fromEntries(Object.entries(DEFAULT_ITEMS).filter(([, item]) => item.keepDefault).map(([id]) => [id, false])),
+                  },
+                  keepListVersion: 1,
+                }))}
+                className="rounded-md border border-amber-500/40 px-2 py-1 font-semibold text-amber-200 hover:bg-amber-500/10"
+              >
+                Clear old suggested locks
+              </button>
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-96 overflow-y-auto pr-1">
           {filteredBankItems.slice(0, 150).map(([id, item]) => (
             <div key={id} className="flex items-center justify-between gap-2 bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2 text-xs">
@@ -2504,7 +2767,10 @@ function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCata
                 />
                 <button
                   onClick={() => toggleKeep(id)}
-                  title={item.keepReason || 'Toggle Keep-List protection'}
+                  type="button"
+                  title={state.keepList[id] ? `Remove ${item.name} protection` : `Protect ${item.name} from liquidation`}
+                  aria-label={state.keepList[id] ? `Remove ${item.name} protection` : `Protect ${item.name} from liquidation`}
+                  aria-pressed={Boolean(state.keepList[id])}
                   className={`p-1.5 rounded-lg border ${
                     state.keepList[id]
                       ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
@@ -2569,9 +2835,9 @@ function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCata
 
 function KpiCard({ label, value, sub, accent = 'text-white', compact = false }) {
   return (
-    <div className={`bg-[#131a26] border border-slate-800 rounded-2xl ${compact ? 'p-2.5' : 'p-3.5'}`}>
+    <div className={`surface-panel ${compact ? 'p-2.5' : 'p-3.5'}`}>
       <div className="text-[11px] text-slate-400 uppercase tracking-wider">{label}</div>
-      <div className={`${compact ? 'text-base' : 'text-xl'} font-bold mt-0.5 ${accent}`}>{value}</div>
+      <div className={`${compact ? 'text-base' : 'text-xl'} font-mono tabular-nums font-bold mt-0.5 ${accent}`}>{value}</div>
       {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
     </div>
   );
