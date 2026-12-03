@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
-import { Lock, Unlock, Plus, Info, Search } from 'lucide-react';
-import { MAX_LEVEL, levelToXp } from '../legacyMath';
-import { MASTERY_GUILD_RANKS } from '../data/masteryRanks';
+import { Lock, Unlock, Plus, Search } from 'lucide-react';
+import { clampLevel, levelToXp, maxLevel } from '../xpTable';
 import { SKILLS } from '../data/defaults';
 import NumField from '../ui/NumField.jsx';
 
@@ -12,7 +11,7 @@ import NumField from '../ui/NumField.jsx';
 // Items that keep lists from before keepListVersion 1 locked by default; "Clear old suggested locks" unlocks them.
 const OLD_SUGGESTED_LOCKS = ['normal_logs', 'oak_logs', 'feathers', 'glow_spores'];
 
-function ProfileBankWorkspace({ state, setState, items, showToast, liveSyncEnabled }) {
+function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
   const [bankSearch, setBankSearch] = useState('');
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [newRecipe, setNewRecipe] = useState({
@@ -25,10 +24,10 @@ function ProfileBankWorkspace({ state, setState, items, showToast, liveSyncEnabl
   });
 
   const updateSkillLevel = (skillId, lvl) => {
-    const clamped = Math.max(1, Math.min(MAX_LEVEL, Number(lvl) || 1));
+    const clamped = clampLevel(xpTable, lvl);
     setState((prev) => ({
       ...prev,
-      skills: { ...prev.skills, [skillId]: { level: clamped, xp: levelToXp(clamped) } },
+      skills: { ...prev.skills, [skillId]: { level: clamped, xp: levelToXp(xpTable, clamped) } },
     }));
   };
 
@@ -84,36 +83,14 @@ function ProfileBankWorkspace({ state, setState, items, showToast, liveSyncEnabl
       <div>
         <h2 className="text-xl font-bold text-white">Character Profile, Bank & Data Editor</h2>
         <p className="text-xs text-slate-400">
-          Live Sync keeps your levels, GP, bank, and per-skill modifiers up to date from the selected save.
+          Live Sync keeps your levels, GP and bank up to date from the selected save. Every rate uses the save’s own bonuses.
         </p>
       </div>
 
-      {/* What-if modifiers & Guild Rank */}
-      <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-2">
-        {liveSyncEnabled && (
-          <div className="text-[11px] text-emerald-300/90 flex items-center gap-1.5">
-            <Info size={13} />
-            Live Sync is active: exact per-skill modifiers are read from your save automatically.
-          </div>
-        )}
+      {/* What-if GP */}
+      <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-          <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Mastery Guild</label>
-            <select
-              value={state.masteryRank}
-              onChange={(e) => setState((prev) => ({ ...prev, masteryRank: e.target.value }))}
-              className="w-full bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-            >
-              {Object.keys(MASTERY_GUILD_RANKS).map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
-          </div>
           <NumField label="Current GP" value={state.gp} onChange={(v) => setState((p) => ({ ...p, gp: v }))} />
-          <NumField label="Astrology XP %" value={state.modifiers.astroXp} onChange={(v) => setState((p) => ({ ...p, modifiers: { ...p.modifiers, astroXp: v } }))} />
-          <NumField label="Speed Reduc. %" value={state.modifiers.speedPct} onChange={(v) => setState((p) => ({ ...p, modifiers: { ...p.modifiers, speedPct: v } }))} />
-          <NumField label="Preservation %" value={state.modifiers.presPct} onChange={(v) => setState((p) => ({ ...p, modifiers: { ...p.modifiers, presPct: v } }))} />
-          <NumField label="Doubling %" value={state.modifiers.doublePct} onChange={(v) => setState((p) => ({ ...p, modifiers: { ...p.modifiers, doublePct: v } }))} />
         </div>
       </div>
 
@@ -130,7 +107,7 @@ function ProfileBankWorkspace({ state, setState, items, showToast, liveSyncEnabl
                   <input
                     type="number"
                     min={1}
-                    max={120}
+                    max={maxLevel(xpTable)}
                     value={state.skills[s.id]?.level || 1}
                     onChange={(e) => updateSkillLevel(s.id, e.target.value)}
                     className="w-14 bg-[#131a26] border border-slate-700 rounded-lg px-2 py-1 text-xs text-right text-white font-bold"

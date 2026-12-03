@@ -18,7 +18,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
-import { MAX_LEVEL, levelToXp, xpToLevel } from './legacyMath';
+import { clampLevel, levelToXp, xpToLevel } from './xpTable';
 import { fmtNum } from './format';
 import { SKILL_LOOKUP } from './data/defaults';
 import NoSaveScreen from './ui/NoSaveScreen.jsx';
@@ -30,13 +30,10 @@ import ProfileBankWorkspace from './workspaces/ProfileBank.jsx';
 
 const STORAGE_KEY = 'mi2_optimizer_state_v1';
 
-// Skills, bank and GP come from the save. The rest is the player's own: what-if modifiers, the keep list
-// and custom actions, which the save does not hold.
+// Skills, bank and GP come from the save. The rest is the player's own: the keep list and custom actions,
+// which the save does not hold.
 const EMPTY_STATE = {
   gp: 0,
-  masteryRank: 'None',
-  thugChestKey: false,
-  modifiers: { astroXp: 0, speedPct: 0, presPct: 0, doublePct: 0 },
   skills: {},
   bank: {},
   keepList: {},
@@ -45,14 +42,16 @@ const EMPTY_STATE = {
 };
 
 // Stored or imported state laid over `base`. State saved before the no-save screen carries `presetKey`: its
-// skills, bank, mastery rank, modifiers and Thug key were seeded from a starter preset, not the player, so
-// they are dropped and `base` keeps its own. Its GP edit, keep list and custom actions are kept.
-const PRESET_SEEDED = ['presetKey', 'skills', 'bank', 'masteryRank', 'modifiers', 'thugChestKey'];
+// skills and bank were seeded from a starter preset, not the player, so they are dropped and `base` keeps its
+// own. Its GP edit, keep list and custom actions are kept.
+const PRESET_SEEDED = ['presetKey', 'skills', 'bank'];
+// Hand-entered modifiers from before the save became their only source. Old state that has them still loads;
+// they are dropped.
+const RETIRED = ['masteryRank', 'modifiers', 'thugChestKey'];
 
 function keptFields(raw) {
-  return 'presetKey' in raw
-    ? Object.fromEntries(Object.entries(raw).filter(([key]) => !PRESET_SEEDED.includes(key)))
-    : raw;
+  const dropped = 'presetKey' in raw ? [...PRESET_SEEDED, ...RETIRED] : RETIRED;
+  return Object.fromEntries(Object.entries(raw).filter(([key]) => !dropped.includes(key)));
 }
 
 function loadState(raw, base = EMPTY_STATE) {
@@ -91,7 +90,9 @@ export default function App() {
     masteryRanks: {},
     safety: null,
     warnings: [],
+    xpTable: [],
   });
+  const [customRates, setCustomRates] = useState({});
 
   useEffect(() => {
     try {
@@ -119,8 +120,10 @@ export default function App() {
         masteryRanks: incoming.masteryRanks || prev.masteryRanks,
         safety: incoming.safety || prev.safety,
         warnings: incoming.warnings || [],
+        xpTable: incoming.xpTable || prev.xpTable,
       }));
     }
+    const xpTable = incoming.xpTable || [];
 
     setState((prev) => {
       let changed = false;
@@ -140,23 +143,23 @@ export default function App() {
           if (!matchedId) return;
 
           if (typeof val === 'number' && !Number.isNaN(val)) {
-            const clamped = Math.max(1, Math.min(MAX_LEVEL, Math.floor(val)));
-            nextSkills[matchedId] = { level: clamped, xp: levelToXp(clamped) };
+            const clamped = clampLevel(xpTable, val);
+            nextSkills[matchedId] = { level: clamped, xp: levelToXp(xpTable, clamped) };
             skillsChanged = true;
           } else if (val && typeof val === 'object') {
             const rawXp = typeof val.xp === 'number' && !Number.isNaN(val.xp)
               ? Math.max(0, Math.floor(val.xp))
               : null;
             const rawLvl = typeof val.level === 'number' && !Number.isNaN(val.level)
-              ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(val.level)))
+              ? clampLevel(xpTable, val.level)
               : rawXp !== null
-              ? xpToLevel(rawXp)
+              ? xpToLevel(xpTable, rawXp)
               : null;
 
             if (rawLvl !== null) {
               nextSkills[matchedId] = {
                 level: rawLvl,
-                xp: rawXp !== null ? rawXp : levelToXp(rawLvl),
+                xp: rawXp !== null ? rawXp : levelToXp(xpTable, rawLvl),
               };
               skillsChanged = true;
             }
@@ -197,9 +200,30 @@ export default function App() {
 
   const activeItems = useMemo(() => liveCatalog.items || {}, [liveCatalog.items]);
 
+  // Custom actions get their rates from the engine too, with the save's bonuses for their skill.
+  const { fetchRates, lastSyncedAt } = liveSync;
+  const customActions = state.customActions;
+  useEffect(() => {
+    if (!ready || !customActions?.length) return;
+    let cancelled = false;
+    fetchRates(customActions)
+      .then((rates) => {
+        if (!cancelled) setCustomRates(rates);
+      })
+      .catch(() => {
+        if (!cancelled) setCustomRates({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, customActions, fetchRates, lastSyncedAt]);
+
   const allActions = useMemo(
-    () => [...(liveCatalog.actions || []), ...(state.customActions || [])],
-    [liveCatalog.actions, state.customActions]
+    () => [
+      ...(liveCatalog.actions || []),
+      ...(customActions || []).map((action) => ({ ...action, rates: customRates[action.id] || null })),
+    ],
+    [liveCatalog.actions, customActions, customRates]
   );
 
   const totalLevel = useMemo(
@@ -472,8 +496,6 @@ export default function App() {
                 <SkillLevelingWorkspace
                   state={state}
                   setState={setState}
-                  allActions={allActions}
-                  items={activeItems}
                   liveCatalog={liveCatalog}
                   liveSync={liveSync}
                   liveSyncEnabled={liveSyncEnabled}
@@ -482,17 +504,12 @@ export default function App() {
               {activeTab === 'gold' && (
                 <GoldOptimizerWorkspace
                   state={state}
-                  setState={setState}
                   allActions={allActions}
                   items={activeItems}
                 />
               )}
               {activeTab === 'afk' && (
-                <AfkPlannerWorkspace
-                  state={state}
-                  allActions={allActions}
-                  items={activeItems}
-                />
+                <AfkPlannerWorkspace liveSync={liveSync} liveSyncEnabled={liveSyncEnabled} />
               )}
               {activeTab === 'roi' && (
                 <RoiCombatWorkspace state={state} liveCatalog={liveCatalog} fetchSafety={liveSync.fetchSafety} />
@@ -501,10 +518,9 @@ export default function App() {
                 <ProfileBankWorkspace
                   state={state}
                   setState={setState}
-                  allActions={allActions}
                   items={activeItems}
+                  xpTable={liveCatalog.xpTable}
                   showToast={showToast}
-                  liveSyncEnabled={liveSyncEnabled}
                 />
               )}
             </>

@@ -104,6 +104,43 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     [selectedSaveId]
   );
 
+  // Engine rates for the player's custom actions: { [action id]: rates }.
+  const fetchRates = useCallback(
+    async (actions) => {
+      const res = await fetch('/api/melvor/rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: selectedSaveId,
+          actions: actions.map(({ id, name, skill, level, xp, interval, directGp }) => ({
+            id, name, skill, level, xp, interval, directGp,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to compute custom action rates');
+      }
+      return data.rates;
+    },
+    [selectedSaveId]
+  );
+
+  // The engine's offline session: `action` is an action id or 'auto'.
+  const fetchAfk = useCallback(
+    async ({ hours, action = 'auto' }) => {
+      const params = new URLSearchParams({ hours: String(hours), action });
+      if (selectedSaveId) params.set('id', selectedSaveId);
+      const res = await fetch(`/api/melvor/afk?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to simulate the AFK session');
+      }
+      return data;
+    },
+    [selectedSaveId]
+  );
+
   // The first check, and again whenever sync is resumed.
   useEffect(() => {
     if (!enabled) return;
@@ -139,5 +176,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     syncNow: () => refresh({ force: true }),
     fetchPlan,
     fetchSafety,
+    fetchRates,
+    fetchAfk,
   };
 }
