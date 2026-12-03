@@ -12,7 +12,7 @@ import NumField from '../ui/NumField.jsx';
 // Items that keep lists from before keepListVersion 1 locked by default; "Clear old suggested locks" unlocks them.
 const OLD_SUGGESTED_LOCKS = ['normal_logs', 'oak_logs', 'feathers', 'glow_spores'];
 
-function ProfileBankWorkspace({ state, setState, items, showToast }) {
+function ProfileBankWorkspace({ state, setState, items, showToast, liveSyncEnabled }) {
   const [bankSearch, setBankSearch] = useState('');
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [newRecipe, setNewRecipe] = useState({
@@ -90,10 +90,12 @@ function ProfileBankWorkspace({ state, setState, items, showToast }) {
 
       {/* What-if modifiers & Guild Rank */}
       <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-2">
-        <div className="text-[11px] text-emerald-300/90 flex items-center gap-1.5">
-          <Info size={13} />
-          Live Sync is active: exact per-skill modifiers are read from your save automatically. The fields below only apply when Sync is paused.
-        </div>
+        {liveSyncEnabled && (
+          <div className="text-[11px] text-emerald-300/90 flex items-center gap-1.5">
+            <Info size={13} />
+            Live Sync is active: exact per-skill modifiers are read from your save automatically.
+          </div>
+        )}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">Mastery Guild</label>

@@ -504,6 +504,7 @@ export default function App() {
         </main>
       </div>
 
+                  liveSyncEnabled={liveSyncEnabled}
       {/* Toast Notification */}
       {toast && (
         <div
