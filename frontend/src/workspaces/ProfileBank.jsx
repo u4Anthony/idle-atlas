@@ -80,16 +80,15 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-white">Character Profile, Bank & Data Editor</h2>
-        <p className="text-xs text-slate-400">
-          Live Sync keeps your levels, GP and bank up to date from the selected save. Every rate uses the save’s own bonuses.
-        </p>
-      </div>
-
-      {/* What-if GP */}
-      <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-white">Character Profile, Bank & Data Editor</h2>
+          <p className="text-xs text-slate-400">
+            Live Sync keeps your levels, GP and bank up to date from the selected save. Every rate uses the save’s own bonuses.
+          </p>
+        </div>
+        {/* What-if GP, next to the heading like the other tabs' controls */}
+        <div className="w-full sm:w-44 shrink-0 text-xs">
           <NumField label="Current GP" value={state.gp} onChange={(v) => setState((p) => ({ ...p, gp: v }))} />
         </div>
       </div>
