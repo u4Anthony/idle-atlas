@@ -17,7 +17,7 @@ def main():
     ap.add_argument("--port", type=int, default=os.environ.get("IDLE_ATLAS_PORT"),
                     help="default: $IDLE_ATLAS_PORT; one of the two is required")
     ap.add_argument("--dist", type=Path, default=DEFAULT_DIST,
-                    help="built frontend to serve at / (default: the repo's dist/, when it exists)")
+                    help="built frontend to serve at / (default: the repo's frontend/dist/, when it exists)")
     args = ap.parse_args()
     if args.port is None:
         ap.error("give --port or set IDLE_ATLAS_PORT")

@@ -16,24 +16,24 @@ The shared interface and recommendation principles are in DESIGN.md.
 
 Install dependencies, then start the backend and the Vite app together:
 
-- npm install
+- npm --prefix frontend install
 - python3 -m venv .venv, then activate it
 - pip install -e ./engine -e "./backend[test]" (the simulator package and the API server)
-- npm run dev (the backend, and Vite proxying /api to it)
+- npm --prefix frontend run dev (the backend, and Vite proxying /api to it)
 
-For a production build, run npm run build and then python -m backend: the one backend process serves the built app at / and the API under /api.
+For a production build, run npm --prefix frontend run build and then python -m backend: the one backend process serves the built app at / and the API under /api.
 
-Use npm run lint for ESLint.
+Use npm --prefix frontend run lint for ESLint.
 
 ### Backend settings
 
 The backend (python -m backend; --help lists its flags) reads these environment variables:
 
-- IDLE_ATLAS_PORT: the port it listens on, unless --port is given. npm run dev sets it to 8787 when it is unset, and Vite proxies /api to the same port, so IDLE_ATLAS_PORT=9000 npm run dev moves both.
+- IDLE_ATLAS_PORT: the port it listens on, unless --port is given. npm --prefix frontend run dev sets it to 8787 when it is unset, and Vite proxies /api to the same port, so IDLE_ATLAS_PORT=9000 npm --prefix frontend run dev moves both.
 - MELVOR_SAVES_ROOT: the steam save folder to watch (default: the game's own, below).
 - MELVOR2SIM_DATA: the engine's data folder, with the game tables and the decoded-save cache (default: engine/melvor2sim/data/).
 
-It serves the built frontend in dist/ when one exists; --dist DIR serves another build.
+It serves the built frontend in frontend/dist/ when one exists; --dist DIR serves another build.
 
 ## Live save sync
 
