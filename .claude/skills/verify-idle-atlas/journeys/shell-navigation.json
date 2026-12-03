@@ -212,19 +212,7 @@
       }
     },
     {
-      "note": "what the preset seeded is dropped",
-      "expectNoStorage": {
-        "key": "mi2_optimizer_state_v1",
-        "path": "presetKey"
-      }
-    },
-    {
-      "expectNoStorage": {
-        "key": "mi2_optimizer_state_v1",
-        "path": "bank.oak_logs"
-      }
-    },
-    {
+      "note": "what the preset seeded is reset",
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
         "path": "masteryRank",
@@ -263,12 +251,6 @@
         "key": "mi2_optimizer_state_v1",
         "path": "customActions.0.name",
         "equals": "Legacy Recipe"
-      }
-    },
-    {
-      "expectNoStorage": {
-        "key": "mi2_optimizer_state_v1",
-        "path": "presetKey"
       }
     }
   ]

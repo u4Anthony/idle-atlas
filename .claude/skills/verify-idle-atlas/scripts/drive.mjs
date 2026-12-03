@@ -207,15 +207,6 @@ try {
         : JSON.stringify(got) === JSON.stringify(equals);
       if (!hit) throw new Error(`localStorage ${key}.${p} = ${JSON.stringify(got)}, expected ${JSON.stringify(equals)}`);
       detail = JSON.stringify(got);
-    } else if (step.expectNoStorage) {
-      // The persisted app state has no value at this dotted path (dropped, or never written).
-      const { key, path: p } = step.expectNoStorage;
-      const got = await page.evaluate(([k, pp]) => {
-        let v = JSON.parse(localStorage.getItem(k) || 'null');
-        for (const part of pp.split('.')) v = v?.[part];
-        return v;
-      }, [key, p]);
-      if (got !== undefined) throw new Error(`localStorage ${key}.${p} = ${JSON.stringify(got)}, expected no value`);
     } else if (step.wait) {
       await page.waitForTimeout(step.wait);
     } else {

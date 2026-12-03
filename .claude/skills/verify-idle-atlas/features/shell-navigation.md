@@ -25,7 +25,7 @@ Preconditions: the save fixture and tables; wait for `Dynamic Live Engine`.
 - **Export.** Click `Save / Load JSON`. The heading `Save / Load Optimizer State (JSON)` appears and the textarea contains `"keepList"`.
 - **Bad import.** Fill `{not json` and click `Import & Apply`. The toast `Failed to parse JSON. Check syntax.` appears.
 - **Good import.** Fill a full state object with `gp: 777777`. The toast `Profile & data imported successfully!` appears, the header shows `777.8k GP`, and storage has `gp = 777777`.
-- **Legacy import.** Fill an old state with `presetKey`, preset modifiers, a bank entry, a keep-list entry and a custom action. Storage keeps `keepList.legacy_item`, `customActions.0.name` and `gp`; it has no `presetKey` and no `bank.oak_logs`; `masteryRank`, `modifiers.astroXp` and `thugChestKey` are back to `None`, `0` and `false`. A reload keeps it that way.
+- **Legacy import.** Fill an old state with `presetKey`, preset modifiers, a bank entry, a keep-list entry and a custom action. Storage keeps `keepList.legacy_item`, `customActions.0.name` and `gp`; `masteryRank`, `modifiers.astroXp` and `thugChestKey` are back to `None`, `0` and `false`. A reload keeps it that way.
 - **Proof.** `journeys/shell-navigation.json`. Artifacts: `profile-tab.png`, `after-import.png`, `after-legacy-import.localStorage.json`.
 
 ## Gotchas

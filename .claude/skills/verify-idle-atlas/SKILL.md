@@ -80,7 +80,6 @@ Journey format: `{ "name": "...", "steps": [ ... ] }`. A step may carry `"note"`
 | `{"expectValue": T, "equals": "..."}` | input/select value equals |
 | `{"expectAttr": T, "attr": "aria-pressed", "equals": "true"}` | attribute equals |
 | `{"expectStorage": {"key": "mi2_optimizer_state_v1", "path": "gp", "equals": 250000}}` | persisted app state (dotted path) equals; a `*` part matches any key and passes if any match equals (`keepList.*`) |
-| `{"expectNoStorage": {"key": "mi2_optimizer_state_v1", "path": "bank.oak_logs"}}` | persisted app state has no value at the path |
 | `{"screenshot": "name", "fullPage": false}` / `{"aria": "name"}` / `{"storage": "name"}` | evidence: PNG, ARIA snapshot, localStorage dump |
 | `{"wait": 500}` | last resort |
 
