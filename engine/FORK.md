@@ -19,7 +19,13 @@ other upstream commit matched more files.
 - `game_api.py` (`best`): removed the unused local `gold` (ruff F841). No behaviour change.
 - `read_save.py`: `write_decoded(path)` decodes one save into `paths.SAVE` and returns the state and its active bonuses; `main()` calls it
   and prints the summary. The app's backend calls it in-process. No behaviour change for the CLI.
-- `tests/`: added `test_save_bank_v32.py` and `test_shop_purchase_sources.py`.
+- `calculator.py`: `action_summary` gives one action's numbers for Idle Atlas (interval, XP per action, XP/hr on
+  its own and with its input chain, gross and net GP, upstream and cycle time, shop cost, raw inputs) from the
+  existing `chain_row` and `expand`; `custom_rate` builds a rate row for a player-typed action with the save's
+  skill-wide XP and interval bonuses. `planner.py`: `xp_table(up_to)` replaces `_xp_table` (same `XP`), and
+  `pet_chance(xp)` is ported from Idle Atlas's old frontend formula (1 in XP[99] per XP). No change to
+  existing outputs.
+- `tests/`: added `test_save_bank_v32.py`, `test_shop_purchase_sources.py` and `test_action_summary.py`.
 - Packaging: `pyproject.toml` and `melvor2sim/__init__.py` make it the package `melvor2sim` (`pip install -e engine`;
   this replaces `requirements.txt`). Sibling imports are package-relative and the `sys.path` inserts are gone, so the
   scripts run as `python -I -m melvor2sim.<module>`; the README, docstrings and the in-game panel's `loader.gd` use

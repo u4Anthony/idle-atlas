@@ -28,15 +28,22 @@ SCAN_KILLS = 40            # quick scan of every enemy
 TOP_CANDIDATES = 3         # re-simulated in full before choosing
 
 
-def _xp_table():
+def xp_table(up_to=MAX_LEVEL):
+    """[0, XP for level 1, ..., XP for level up_to]: index L is the total XP needed to reach level L."""
     xp, tot = [0, 0], 0
-    for lvl in range(1, MAX_LEVEL + 1):
+    for lvl in range(1, up_to):
         tot += math.floor(lvl + 300 * 2 ** (lvl / 7))
         xp.append(tot // 4)
     return xp
 
 
-XP = _xp_table()   # XP[L] = total XP needed to reach level L (checked against every skill in a real save)
+XP = xp_table(MAX_LEVEL + 1)   # XP[L] = total XP needed to reach level L (checked against every skill in a real save)
+
+
+def pet_chance(xp):
+    """Chance (0..1) of a skill pet over `xp` XP: each XP rolls 1 in XP[99]. Ported from Idle Atlas's
+    frontend; not checked against the game."""
+    return -math.expm1(xp * math.log1p(-1 / XP[99])) if xp > 0 else 0.0
 
 
 def level_for(xp):
