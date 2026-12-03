@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Layers, Zap, Package, Loader2, RefreshCw, PauseCircle } from 'lucide-react';
+import { Layers, Zap, Package, Loader2, RefreshCw, PauseCircle, AlertTriangle } from 'lucide-react';
 import { clampLevel, levelToXp, maxLevel } from '../xpTable';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 import { SKILLS } from '../data/defaults';
@@ -27,6 +27,8 @@ function SkillLevelingWorkspace({
   const [planError, setPlanError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const xpTable = liveCatalog?.xpTable;
+  // The highest target the engine's planner accepts (the profile's plannerMaxLevel); the XP table goes further.
+  const plannerMax = liveCatalog?.plannerMaxLevel || maxLevel(xpTable);
 
   const currentSkill = useMemo(
     () => state.skills[selectedSkill] || { level: 1, xp: 0 },
@@ -61,7 +63,7 @@ function SkillLevelingWorkspace({
         if (!cancelled) setLivePlan({ ...res, mode });
       } catch (err) {
         if (!cancelled) {
-          setPlanError(err.message);
+          setPlanError({ message: err.message, validRange: err.validRange || null });
           setLivePlan(null);
         }
       } finally {
@@ -103,6 +105,8 @@ function SkillLevelingWorkspace({
     ? 'plan'
     : !liveSyncEnabled
     ? 'paused'
+    : planError?.validRange
+    ? 'range'
     : planError
     ? 'error'
     : 'loading';
@@ -209,9 +213,9 @@ function SkillLevelingWorkspace({
             <input
               type="number"
               min={2}
-              max={maxLevel(xpTable)}
+              max={plannerMax}
               value={targetLevel}
-              onChange={(e) => setTargetLevel(Math.max(2, Math.min(maxLevel(xpTable), Number(e.target.value) || 2)))}
+              onChange={(e) => setTargetLevel(Math.max(2, Math.min(plannerMax, Number(e.target.value) || 2)))}
               className="w-24 bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
             />
             {[
@@ -221,7 +225,7 @@ function SkillLevelingWorkspace({
               { lvl: 92, label: '92 (50%)' },
               { lvl: 99, label: '99 (EA Cap)' },
               { lvl: 120, label: '120' },
-            ].map((chip) => (
+            ].filter((chip) => chip.lvl <= plannerMax).map((chip) => (
               <button
                 key={chip.lvl}
                 onClick={() => setTargetLevel(chip.lvl)}
@@ -290,9 +294,15 @@ function SkillLevelingWorkspace({
         </div>
       )}
 
+      {planState === 'range' && (
+        <div role="alert" className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-100 flex items-start gap-2">
+          <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+          <span>{planError.message}</span>
+        </div>
+      )}
       {planState === 'error' && (
         <div role="alert" className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-2">
-          <span>Live planner error: {planError}. No plan is shown until the engine can build one.</span>
+          <span>Live planner error: {planError.message}. No plan is shown until the engine can build one.</span>
           <button
             type="button"
             onClick={() => setAttempt((n) => n + 1)}

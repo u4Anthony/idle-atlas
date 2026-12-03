@@ -1,5 +1,5 @@
-"""POST /api/melvor/rates, GET /api/melvor/afk and the profile's GP chains, with a stand-in World and synthetic
-profiles (no game tables)."""
+"""POST /api/melvor/rates, GET /api/melvor/afk, /plan's target range and the profile's GP chains, with a stand-in
+World and synthetic profiles (no game tables)."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -126,7 +126,9 @@ class EndpointTests(unittest.TestCase):
         (self.root / "1" / "saves").mkdir(parents=True)
         (self.root / "1" / "saves" / "save_a.sav").write_bytes(b"x")
         world = SimpleNamespace(
-            state={"skills": {"Smithing": {"level": 10, "xp": 1_200}}, "currencies": {"GoldPieces": 0}},
+            state={"skills": {"Smithing": {"level": 10, "xp": 1_200}, "Mining": {"level": 99, "xp": 13_034_431}},
+                   "currencies": {"GoldPieces": 0}},
+            planner=SimpleNamespace(skills=lambda: [{"skill": "Smithing"}, {"skill": "Mining"}]),
             bonuses=calculator.Bonuses([bonus("PercentXPGained", 0.1, "Smithing"),
                                         bonus("PercentInterval", -0.2, "Smithing")], include_uncertain=False),
             price=lambda item: 0,
@@ -182,6 +184,21 @@ class EndpointTests(unittest.TestCase):
         self.assertAlmostEqual(session["prepGatherHours"], 1_700 * 3.0 / 3600)
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(unknown.status_code, 400)
+
+    def test_an_out_of_range_target_is_a_400_naming_the_valid_range(self):
+        with self.client() as client:
+            low = client.get("/api/melvor/plan?skill=Smithing&target=5")
+            high = client.get("/api/melvor/plan?skill=Smithing&target=120")
+            capped = client.get("/api/melvor/plan?skill=Mining&target=100")
+        for res in (low, high):
+            self.assertEqual(res.status_code, 400)
+            body = res.json()
+            self.assertEqual(body["validRange"], {"min": 11, "max": 99})
+            self.assertIn("between 11 and 99", body["error"])
+            self.assertNotIn("ValueError", body["error"])
+        self.assertEqual(capped.status_code, 400)
+        self.assertEqual(capped.json()["validRange"], {"min": 99, "max": 99})
+        self.assertIn("max level", capped.json()["error"])
 
 
 if __name__ == "__main__":

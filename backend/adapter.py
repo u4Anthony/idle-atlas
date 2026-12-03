@@ -1098,6 +1098,7 @@ def cmd_profile(world):
         "masteryRanks": mastery_ranks,
         "warnings": warnings,
         "xpTable": xp_table(),
+        "plannerMaxLevel": planner_max_level(),
         UNIT_SECONDS: unit_seconds,
     }
 
@@ -1246,6 +1247,32 @@ class UnknownAction(ValueError):
     """The AFK session asked for an action that isn't unlocked in this save."""
 
 
+class TargetOutOfRange(ValueError):
+    """The plan's target level is not above the save's level or is past the planner's max level."""
+
+    def __init__(self, message: str, low: int, high: int):
+        super().__init__(message)
+        self.low, self.high = low, high
+
+
+def planner_max_level() -> int:
+    from melvor2sim import planner
+
+    return planner.MAX_LEVEL
+
+
+def check_target(skill: str, level: int, target: int):
+    """Raise TargetOutOfRange unless level < target <= the planner's max level."""
+    top = planner_max_level()
+    if level >= top:
+        raise TargetOutOfRange(f"{skill} is level {level}, the planner's max level, so there is nothing to plan.",
+                               top, top)
+    if not level < target <= top:
+        raise TargetOutOfRange(
+            f"Target level must be between {level + 1} and {top}: {skill} is level {level} in this save, and "
+            f"the planner plans up to level {top}.", level + 1, top)
+
+
 def cmd_plan(world, skill: str, target: int, mode: str):
     state = world.state
 
@@ -1267,6 +1294,10 @@ def cmd_plan(world, skill: str, target: int, mode: str):
                 break
     if short_id(matched_skill) not in (state.get("skills") or {}):
         raise UnknownSkill(f"Unknown skill: {skill}")
+    sk_info = (state.get("skills") or {}).get(short_id(matched_skill)) or {}
+    cur_lvl = int(sk_info.get("level", 1)) if isinstance(sk_info, dict) else 1
+    cur_xp = float(sk_info.get("xp", 0)) if isinstance(sk_info, dict) else 0.0
+    check_target(short_id(matched_skill), cur_lvl, int(target))
 
     # Attach worn combat loadout automatically if planning a combat skill
     combat_skills = {"attack", "strength", "defence", "hitpoints", "ranged", "magic", "prayer", "slayer"}
@@ -1290,10 +1321,6 @@ def cmd_plan(world, skill: str, target: int, mode: str):
             setup=setup,
             use_bank=use_bank,
         )
-
-    sk_info = (state.get("skills") or {}).get(short_id(matched_skill)) or {}
-    cur_lvl = int(sk_info.get("level", 1)) if isinstance(sk_info, dict) else 1
-    cur_xp = float(sk_info.get("xp", 0)) if isinstance(sk_info, dict) else 0.0
 
     normalized_skill = short_id(matched_skill)
     bank_by_name = {

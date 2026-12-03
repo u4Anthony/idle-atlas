@@ -217,6 +217,10 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
     async def unknown_skill(request, exc):
         return _json({"ok": False, "error": str(exc)}, 400)
 
+    @app.exception_handler(adapter.TargetOutOfRange)
+    async def target_out_of_range(request, exc):
+        return _json({"ok": False, "error": str(exc), "validRange": {"min": exc.low, "max": exc.high}}, 400)
+
     @app.exception_handler(Exception)
     async def failed(request, exc):
         # Starlette re-raises after this handler, so the server log already gets the traceback.

@@ -91,6 +91,7 @@ export default function App() {
     safety: null,
     warnings: [],
     xpTable: [],
+    plannerMaxLevel: null,
   });
   const [customRates, setCustomRates] = useState({});
 
@@ -121,6 +122,7 @@ export default function App() {
         safety: incoming.safety || prev.safety,
         warnings: incoming.warnings || [],
         xpTable: incoming.xpTable || prev.xpTable,
+        plannerMaxLevel: incoming.plannerMaxLevel || prev.plannerMaxLevel,
       }));
     }
     const xpTable = incoming.xpTable || [];

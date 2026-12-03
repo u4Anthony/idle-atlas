@@ -83,7 +83,10 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
       const res = await fetch(`/api/melvor/plan?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to compute dynamic plan');
+        const err = new Error(data.error || 'Failed to compute dynamic plan');
+        // A target outside what the planner accepts: { min, max }. The tab shows it as a validation message.
+        err.validRange = data.validRange || null;
+        throw err;
       }
       return data;
     },
