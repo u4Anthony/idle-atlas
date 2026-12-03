@@ -58,11 +58,17 @@ const one = (page, step, t) => {
   return t.nth !== undefined ? loc.nth(t.nth) : loc.first();
 };
 
+const FROZEN_TIME = '2026-01-01T12:00:00Z';
 const ctx = await chromium.launchPersistentContext(path.join(env.RUN_DIR, 'browser-profile'), {
   headless: !flags.includes('--headed'),
+  // Without this, glyph hinting of the heading web font varies between browser launches by a few pixels.
+  args: ['--font-render-hinting=none'],
   viewport: journey.viewport || { width: 1440, height: 1000 },
 });
 const page = ctx.pages()[0] || (await ctx.newPage());
+// Freeze Date to one instant before the first navigation, so time-of-day text (the header's
+// last-sync clock) is the same on every run. Timers still run, so toasts still expire.
+await page.clock.setFixedTime(new Date(FROZEN_TIME));
 const consoleLines = [];
 page.on('console', (m) => consoleLines.push(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => consoleLines.push(`[pageerror] ${e.message}`));
@@ -123,6 +129,8 @@ try {
       detail = got;
     } else if (step.screenshot) {
       const file = path.join(outDir, `${String(i).padStart(2, '0')}-${step.screenshot}.png`);
+      // Park the cursor in a corner: one left over a card gives it the hover glow and lift.
+      await page.mouse.move(0, 0);
       await page.screenshot({ path: file, fullPage: Boolean(step.fullPage), animations: 'disabled', caret: 'hide' });
       detail = file;
     } else if (step.aria) {
