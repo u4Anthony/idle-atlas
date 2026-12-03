@@ -14,13 +14,14 @@ import {
   Copy,
   Menu,
   X,
-  RefreshCw
+  RefreshCw,
+  Lock
 } from 'lucide-react';
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
 import { MAX_LEVEL, levelToXp, xpToLevel } from './legacyMath';
 import { fmtNum } from './format';
-import { MASTERY_GUILD_RANKS } from './data/masteryRanks';
-import { SKILL_LOOKUP, DEFAULT_ITEMS, DEFAULT_ACTIONS, PRESETS } from './data/defaults';
+import { SKILL_LOOKUP } from './data/defaults';
+import NoSaveScreen from './ui/NoSaveScreen.jsx';
 import SkillLevelingWorkspace from './workspaces/SkillLeveling.jsx';
 import GoldOptimizerWorkspace from './workspaces/GoldOptimizer.jsx';
 import AfkPlannerWorkspace from './workspaces/AfkPlanner.jsx';
@@ -29,21 +30,31 @@ import ProfileBankWorkspace from './workspaces/ProfileBank.jsx';
 
 const STORAGE_KEY = 'mi2_optimizer_state_v1';
 
-const buildInitialState = (presetKey = 'mid') => {
-  const p = PRESETS[presetKey];
-  return {
-    presetKey,
-    gp: p.gp,
-    masteryRank: p.masteryRank,
-    thugChestKey: p.thugChestKey,
-    modifiers: { ...p.modifiers },
-    skills: JSON.parse(JSON.stringify(p.skills)),
-    bank: { ...p.bank },
-    keepList: {},
-    keepListVersion: 1,
-    customActions: [],
-  };
+// Skills, bank and GP come from the save. The rest is the player's own: what-if modifiers, the keep list
+// and custom actions, which the save does not hold.
+const EMPTY_STATE = {
+  gp: 0,
+  masteryRank: 'None',
+  thugChestKey: false,
+  modifiers: { astroXp: 0, speedPct: 0, presPct: 0, doublePct: 0 },
+  skills: {},
+  bank: {},
+  keepList: {},
+  keepListVersion: 1,
+  customActions: [],
 };
+
+// Stored or imported state laid over `base`. State saved before the no-save screen carries `presetKey`: its
+// skills, bank, mastery rank, modifiers and Thug key were seeded from a starter preset, not the player, so
+// they are dropped and `base` keeps its own. Its GP edit, keep list and custom actions are kept.
+const PRESET_SEEDED = ['presetKey', 'skills', 'bank', 'masteryRank', 'modifiers', 'thugChestKey'];
+
+function loadState(raw, base = EMPTY_STATE) {
+  const kept = 'presetKey' in raw
+    ? Object.fromEntries(Object.entries(raw).filter(([key]) => !PRESET_SEEDED.includes(key)))
+    : raw;
+  return { ...base, ...kept };
+}
 
 
 // ============================================================================
@@ -54,11 +65,12 @@ export default function App() {
   const [state, setState] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      const parsed = saved && JSON.parse(saved);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return loadState(parsed);
     } catch {
       // ignore storage errors
     }
-    return buildInitialState('mid');
+    return EMPTY_STATE;
   });
 
   const [activeTab, setActiveTab] = useState('leveling');
@@ -178,13 +190,12 @@ export default function App() {
     enabled: liveSyncEnabled,
   });
 
-  const activeItems = useMemo(
-    () => (liveCatalog.items ? { ...DEFAULT_ITEMS, ...liveCatalog.items } : DEFAULT_ITEMS),
-    [liveCatalog.items]
-  );
+  const ready = liveSync.saveStatus.state === 'ready';
+
+  const activeItems = useMemo(() => liveCatalog.items || {}, [liveCatalog.items]);
 
   const allActions = useMemo(
-    () => [...(liveCatalog.actions || DEFAULT_ACTIONS), ...(state.customActions || [])],
+    () => [...(liveCatalog.actions || []), ...(state.customActions || [])],
     [liveCatalog.actions, state.customActions]
   );
 
@@ -202,11 +213,6 @@ export default function App() {
     [liveCatalog.bonusesBySkill]
   );
 
-  const applyPreset = (key) => {
-    setState(buildInitialState(key));
-    showToast(`Loaded preset: ${PRESETS[key].name}`);
-  };
-
   const handleExportJson = () => {
     const str = JSON.stringify(state, null, 2);
     setJsonInput(str);
@@ -216,11 +222,11 @@ export default function App() {
   const handleImportJson = () => {
     try {
       const parsed = JSON.parse(jsonInput);
-      if (!parsed.skills || !parsed.bank) {
-        showToast('Invalid JSON: missing skills or bank object.', 'error');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        showToast('Invalid JSON: expected an object.', 'error');
         return;
       }
-      setState(parsed);
+      setState((prev) => loadState(parsed, prev));
       setShowJsonModal(false);
       showToast('Profile & data imported successfully!');
     } catch {
@@ -228,23 +234,22 @@ export default function App() {
     }
   };
 
+  // needsSave: the tab renders numbers from the save (levels, bank, actions, unlocks), so it waits for `ready`.
   const navItems = [
-    { id: 'leveling', label: 'Skill Leveling', icon: TrendingUp },
-    { id: 'gold', label: 'Gold Optimizer', icon: Coins },
-    { id: 'afk', label: 'Offline / AFK', icon: Clock },
-    { id: 'roi', label: 'ROI & Combat', icon: Shield },
-    { id: 'profile', label: 'Profile & Bank', icon: Database },
+    { id: 'leveling', label: 'Skill Leveling', icon: TrendingUp, needsSave: true },
+    { id: 'gold', label: 'Gold Optimizer', icon: Coins, needsSave: true },
+    { id: 'afk', label: 'Offline / AFK', icon: Clock, needsSave: true },
+    { id: 'roi', label: 'ROI & Combat', icon: Shield, needsSave: true },
+    { id: 'profile', label: 'Profile & Bank', icon: Database, needsSave: true },
   ];
+  const activeNav = navItems.find((item) => item.id === activeTab);
 
-  const syncTooltip = liveSync.error
-    ? `Sync error: ${liveSync.error}`
-    : liveSync.decoderMode === 'builtin-inspector'
-    ? 'Watching saves with the built-in profile reader'
+  const syncState = liveSync.saveStatus.state;
+  const syncTooltip = !ready
+    ? 'No save loaded'
     : liveSync.decoderMode
     ? `Live sync active (${liveSync.decoderMode})`
     : 'Toggle live save sync';
-
-  const isDynamicLive = liveSyncEnabled && liveSync.status === 'connected' && Boolean(liveCatalog.actions);
 
   return (
     <div className="app-shell min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col font-sans selection:bg-amber-500/30">
@@ -265,7 +270,7 @@ export default function App() {
             <div>
               <h1 className="text-base sm:text-lg font-semibold tracking-tight text-white flex items-center gap-2">
                 <span className="font-serif">Idle Atlas</span>
-                {liveCatalog.character ? (
+                {ready && liveCatalog.character ? (
                   <span className="hidden sm:inline-block text-[10px] tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                     {liveCatalog.character}
                   </span>
@@ -276,7 +281,7 @@ export default function App() {
                 )}
               </h1>
               <p className="text-[11px] text-slate-400 hidden sm:block">
-                {isDynamicLive
+                {ready && liveCatalog.actions
                   ? `Dynamic Engine • ${liveCatalog.actions.length.toLocaleString()} Unpacked Actions • ${activeBonusCount} Active Bonuses`
                   : 'Melvor Idle 2 companion • progression, bank & combat planning'}
               </p>
@@ -298,21 +303,21 @@ export default function App() {
                   className={`h-2 w-2 rounded-full ${
                     !liveSyncEnabled
                       ? 'bg-slate-500'
-                      : liveSync.status === 'connected'
+                      : ready
                       ? 'bg-emerald-400 animate-pulse'
-                      : liveSync.status === 'error'
-                      ? 'bg-rose-400'
-                      : 'bg-amber-400'
+                      : syncState === 'checking'
+                      ? 'bg-amber-400'
+                      : 'bg-rose-400'
                   }`}
                 />
                 <span className="font-medium">
                   {!liveSyncEnabled
                     ? 'Sync Paused'
-                    : liveSync.status === 'connected'
+                    : ready
                     ? 'Live Sync'
-                    : liveSync.status === 'error'
-                    ? 'Sync Error'
-                    : 'Connecting'}
+                    : syncState === 'checking'
+                    ? 'Connecting'
+                    : 'No Save Loaded'}
                 </span>
               </button>
 
@@ -348,29 +353,20 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-slate-800 text-xs">
-              <div className="flex items-center gap-1.5">
-                <Layers size={14} className="text-sky-400" />
-                <span className="text-slate-400">Total:</span>
-                <span className="font-bold text-white">{totalLevel}</span>
+            {ready && (
+              <div className="flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-slate-800 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <Layers size={14} className="text-sky-400" />
+                  <span className="text-slate-400">Total:</span>
+                  <span className="font-bold text-white">{totalLevel}</span>
+                </div>
+                <span className="text-slate-700">|</span>
+                <div className="flex items-center gap-1.5">
+                  <Coins size={14} className="text-amber-400" />
+                  <span className="font-bold text-amber-300">{fmtNum(state.gp)} GP</span>
+                </div>
               </div>
-              <span className="text-slate-700">|</span>
-              <div className="flex items-center gap-1.5">
-                <Coins size={14} className="text-amber-400" />
-                <span className="font-bold text-amber-300">{fmtNum(state.gp)} GP</span>
-              </div>
-            </div>
-
-            <select
-              value={state.presetKey}
-              onChange={(e) => applyPreset(e.target.value)}
-              className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-              title="Switch starter preset"
-            >
-              {Object.entries(PRESETS).map(([k, p]) => (
-                <option key={k} value={k}>{p.name}</option>
-              ))}
-            </select>
+            )}
 
             <button
               onClick={handleExportJson}
@@ -395,126 +391,116 @@ export default function App() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
+              const locked = item.needsSave && !ready;
               return (
                 <button
                   key={item.id}
+                  type="button"
+                  aria-disabled={locked || undefined}
+                  aria-describedby={locked ? 'nav-needs-save' : undefined}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => {
+                    if (locked) return;
                     setActiveTab(item.id);
                     setMobileMenuOpen(false);
                   }}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left ${
-                    active
+                    locked
+                      ? 'text-slate-500 border border-transparent cursor-not-allowed'
+                      : active
                       ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent'
                   }`}
                 >
-                  <Icon size={17} className={active ? 'text-amber-400' : 'text-slate-500'} />
-                  <span>{item.label}</span>
+                  <Icon size={17} className={locked ? 'text-slate-600' : active ? 'text-amber-400' : 'text-slate-500'} />
+                  <span className="flex-1">{item.label}</span>
+                  {locked && <Lock size={13} className="text-slate-500" aria-hidden="true" />}
                 </button>
               );
             })}
           </nav>
+          {!ready && (
+            <p id="nav-needs-save" className="mt-2 px-1 text-[11px] leading-relaxed text-slate-400 flex gap-1.5">
+              <Lock size={12} className="shrink-0 mt-0.5" aria-hidden="true" />
+              Needs a save: these tabs open once a save loads.
+            </p>
+          )}
 
-          {/* Engine / Modifiers Summary */}
-          <div className="mt-6 p-3.5 rounded-xl bg-[#131a26] border border-slate-800/90 text-xs space-y-2">
-            <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400">
-              {isDynamicLive ? 'Dynamic Live Engine' : 'Fallback Modifiers'}
+          {ready && liveCatalog.actions && (
+            <div className="mt-6 p-3.5 rounded-xl bg-[#131a26] border border-slate-800/90 text-xs space-y-2">
+              <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400">
+                Dynamic Live Engine
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Unpacked Actions</span>
+                <span className="text-emerald-300 font-semibold">{liveCatalog.actions.length.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Catalog Items</span>
+                <span className="text-sky-300 font-semibold">{Object.keys(activeItems).length.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Active Bonuses</span>
+                <span className="text-amber-300 font-semibold">{activeBonusCount}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Bank Stacks</span>
+                <span className="text-purple-300 font-semibold">
+                  {Object.values(state.bank).filter((q) => q > 0).length}
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-500 pt-1 leading-relaxed">
+                Reading Astrology nodes, Shop gear, Toolbelts & Mastery from the selected save.
+              </p>
             </div>
-            {isDynamicLive ? (
-              <>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Unpacked Actions</span>
-                  <span className="text-emerald-300 font-semibold">{liveCatalog.actions.length.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Catalog Items</span>
-                  <span className="text-sky-300 font-semibold">{Object.keys(activeItems).length.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Active Bonuses</span>
-                  <span className="text-amber-300 font-semibold">{activeBonusCount}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Bank Stacks</span>
-                  <span className="text-purple-300 font-semibold">
-                    {Object.values(state.bank).filter((q) => q > 0).length}
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-500 pt-1 leading-relaxed">
-                  Reading Astrology nodes, Shop gear, Toolbelts & Mastery from the selected save.
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Mastery Guild</span>
-                  <span className="text-amber-300 font-semibold">{state.masteryRank}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Astrology XP</span>
-                  <span className="text-sky-300 font-semibold">+{state.modifiers.astroXp}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Speed Reduction</span>
-                  <span className="text-emerald-300 font-semibold">-{state.modifiers.speedPct}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Preservation</span>
-                  <span className="text-purple-300 font-semibold">
-                    {Math.min(80, state.modifiers.presPct + MASTERY_GUILD_RANKS[state.masteryRank].presBonus)}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Doubling</span>
-                  <span className="text-cyan-300 font-semibold">
-                    {state.modifiers.doublePct + MASTERY_GUILD_RANKS[state.masteryRank].doubleBonus}%
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
+          )}
         </aside>
 
         {/* Active Workspace */}
         <main className="flex-1 p-4 sm:p-6 overflow-x-hidden">
-          {activeTab === 'leveling' && (
-            <SkillLevelingWorkspace
-              state={state}
-              setState={setState}
-              allActions={allActions}
-              items={activeItems}
-              liveCatalog={liveCatalog}
-              liveSync={liveSync}
-              liveSyncEnabled={liveSyncEnabled}
-            />
-          )}
-          {activeTab === 'gold' && (
-            <GoldOptimizerWorkspace
-              state={state}
-              setState={setState}
-              allActions={allActions}
-              items={activeItems}
-            />
-          )}
-          {activeTab === 'afk' && (
-            <AfkPlannerWorkspace
-              state={state}
-              allActions={allActions}
-              items={activeItems}
-            />
-          )}
-          {activeTab === 'roi' && (
-            <RoiCombatWorkspace state={state} liveCatalog={liveCatalog} fetchSafety={liveSync.fetchSafety} />
-          )}
-          {activeTab === 'profile' && (
-            <ProfileBankWorkspace
-              state={state}
-              setState={setState}
-              allActions={allActions}
-              items={activeItems}
-              liveCatalog={liveCatalog}
-              showToast={showToast}
-            />
+          {activeNav?.needsSave && !ready ? (
+            <NoSaveScreen saveStatus={liveSync.saveStatus} onRetry={liveSync.retry} />
+          ) : (
+            <>
+              {activeTab === 'leveling' && (
+                <SkillLevelingWorkspace
+                  state={state}
+                  setState={setState}
+                  allActions={allActions}
+                  items={activeItems}
+                  liveCatalog={liveCatalog}
+                  liveSync={liveSync}
+                  liveSyncEnabled={liveSyncEnabled}
+                />
+              )}
+              {activeTab === 'gold' && (
+                <GoldOptimizerWorkspace
+                  state={state}
+                  setState={setState}
+                  allActions={allActions}
+                  items={activeItems}
+                />
+              )}
+              {activeTab === 'afk' && (
+                <AfkPlannerWorkspace
+                  state={state}
+                  allActions={allActions}
+                  items={activeItems}
+                />
+              )}
+              {activeTab === 'roi' && (
+                <RoiCombatWorkspace state={state} liveCatalog={liveCatalog} fetchSafety={liveSync.fetchSafety} />
+              )}
+              {activeTab === 'profile' && (
+                <ProfileBankWorkspace
+                  state={state}
+                  setState={setState}
+                  allActions={allActions}
+                  items={activeItems}
+                  showToast={showToast}
+                />
+              )}
+            </>
           )}
         </main>
       </div>

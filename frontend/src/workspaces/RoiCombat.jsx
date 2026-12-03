@@ -8,7 +8,7 @@ import NumField from '../ui/NumField.jsx';
 // WORKSPACE 4: UPGRADE ROI, UNLOCK ROADMAP & COMBAT/DROP TOOLS
 // ============================================================================
 
-const ROI_PRESETS = [
+const ROI_EXAMPLES = [
   { name: 'Ranching Enclosure', gpCost: 18000, prepHrs: 0.25, baseGpHr: 45000, gainGpHr: 12000 },
   { name: 'Thug Chest Key Grind', gpCost: 0, prepHrs: 2.5, baseGpHr: 60000, gainGpHr: 110000 },
   { name: 'Agility Gathering Gear', gpCost: 4200, prepHrs: 0, baseGpHr: 25000, gainGpHr: 3800 },
@@ -16,7 +16,7 @@ const ROI_PRESETS = [
 ];
 
 function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
-  const [roi, setRoi] = useState(ROI_PRESETS[0]);
+  const [roi, setRoi] = useState(ROI_EXAMPLES[0]);
   const totalCapitalCost = roi.gpCost + roi.prepHrs * roi.baseGpHr;
   const breakEvenHours = roi.gainGpHr > 0 ? totalCapitalCost / roi.gainGpHr : Infinity;
   const net24h = roi.gainGpHr * 24 - totalCapitalCost;
@@ -118,7 +118,7 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
             The 24-hour and 7-day totals assume the added rate stays constant.
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {ROI_PRESETS.map((pr) => (
+            {ROI_EXAMPLES.map((pr) => (
               <button
                 key={pr.name}
                 onClick={() => setRoi(pr)}

@@ -2,14 +2,13 @@ import { useState, useMemo } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { xpToLevel, calcPetChance, getEffectiveModifiers, getActionInterval, getActionDirectGp, resolveItemProduction } from '../legacyMath';
 import { fmtNum, fmtExact, fmtTime } from '../format';
-import { DEFAULT_ITEMS } from '../data/defaults';
 import KpiCard from '../ui/KpiCard.jsx';
 
 // ============================================================================
 // WORKSPACE 3: OFFLINE / AFK PLANNER
 // ============================================================================
 
-function AfkPlannerWorkspace({ state, allActions, items = DEFAULT_ITEMS }) {
+function AfkPlannerWorkspace({ state, allActions, items }) {
   const [hours, setHours] = useState(8);
   const [selectedActionId, setSelectedActionId] = useState('auto');
   const mods = useMemo(() => getEffectiveModifiers(state), [state]);

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Layers, Zap, Package, Loader2 } from 'lucide-react';
 import { MAX_LEVEL, levelToXp, xpToLevel, calcPetChance, getEffectiveModifiers, evaluateAction } from '../legacyMath';
 import { fmtNum, fmtExact, fmtTime } from '../format';
-import { SKILLS, DEFAULT_ITEMS } from '../data/defaults';
+import { SKILLS } from '../data/defaults';
 import StageAllocationCard from '../ui/StageAllocationCard.jsx';
 import KpiCard from '../ui/KpiCard.jsx';
 
@@ -14,7 +14,7 @@ function SkillLevelingWorkspace({
   state,
   setState,
   allActions,
-  items = DEFAULT_ITEMS,
+  items,
   liveCatalog,
   liveSync,
   liveSyncEnabled,
@@ -31,7 +31,6 @@ function SkillLevelingWorkspace({
     [state.skills, selectedSkill]
   );
   const {
-    status: liveSyncStatus,
     selectedSaveId,
     lastSyncedAt,
     fetchPlan: fetchLivePlan,
@@ -39,7 +38,7 @@ function SkillLevelingWorkspace({
   const mods = useMemo(() => getEffectiveModifiers(state), [state]);
 
   useEffect(() => {
-    if (!liveSyncEnabled || liveSyncStatus !== 'connected' || !fetchLivePlan) {
+    if (!liveSyncEnabled || !fetchLivePlan) {
       return;
     }
     if (targetLevel <= (currentSkill.level || 1)) {
@@ -76,7 +75,6 @@ function SkillLevelingWorkspace({
     };
   }, [
     liveSyncEnabled,
-    liveSyncStatus,
     selectedSaveId,
     lastSyncedAt,
     fetchLivePlan,
@@ -94,7 +92,6 @@ function SkillLevelingWorkspace({
     && livePlan.targetLevel === targetLevel
     && targetLevel > (currentSkill.level || 1)
     && liveSyncEnabled
-    && liveSync.status === 'connected'
   );
 
   const updateCurrentLevel = (lvl) => {
@@ -108,7 +105,7 @@ function SkillLevelingWorkspace({
     }));
   };
 
-  // Actions applicable to the selected skill (fallback planner)
+  // Actions applicable to the selected skill (in-browser planner)
   const skillActions = useMemo(() => {
     return allActions.filter(
       (a) => a.skill === selectedSkill || (a.combatSkills && a.combatSkills.includes(selectedSkill))
@@ -131,7 +128,7 @@ function SkillLevelingWorkspace({
     [state.skills]
   );
 
-  // Fallback piecewise pathfinding across level unlocks
+  // In-browser piecewise pathfinding across level unlocks, used when the live planner fails or sync is paused
   const fallbackPlan = useMemo(() => {
     const startXp = currentSkill.xp;
     const endXp = levelToXp(targetLevel);
@@ -435,7 +432,7 @@ function SkillLevelingWorkspace({
 
       {planError && (
         <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200">
-          Dynamic planner note: {planError} (showing local fallback calculation)
+          Live planner error: {planError}. The stages below are an in-browser estimate, not the engine’s plan.
         </div>
       )}
 
@@ -527,7 +524,7 @@ function SkillLevelingWorkspace({
         </div>
       )}
 
-      {/* Material Requirements & Bank Deficit Table (Fallback Mode) */}
+      {/* Material Requirements & Bank Deficit Table (in-browser planner) */}
       {Object.keys(materials).length > 0 && (
         <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">

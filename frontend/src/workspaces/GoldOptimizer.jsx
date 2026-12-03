@@ -2,13 +2,12 @@ import { useState, useMemo } from 'react';
 import { Lock } from 'lucide-react';
 import { getEffectiveModifiers, getActionInterval, evaluateAction } from '../legacyMath';
 import { fmtNum, fmtExact, fmtTime } from '../format';
-import { DEFAULT_ITEMS } from '../data/defaults';
 
 // ============================================================================
 // WORKSPACE 2: GOLD-MAKING OPTIMIZER
 // ============================================================================
 
-function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_ITEMS }) {
+function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
   const [targetGp, setTargetGp] = useState(500000);
   const [onlyUnlocked, setOnlyUnlocked] = useState(true);
   const [subTab, setSubTab] = useState('loops'); // 'loops' | 'bank'
