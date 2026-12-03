@@ -799,10 +799,24 @@ def cmd_safety(world, target_id: str, food_id: str = "") -> dict:
     }
 
 
-def pet_chance_pct(xp: float) -> float:
+def skill_pet(state, skill: str, pets=None):
+    """The skill's pet from the game's Pet table (or `pets`), and whether the save has it (planner.skill_pet)."""
     from melvor2sim import planner
 
-    return planner.pet_chance(xp) * 100
+    return planner.skill_pet(short_id(skill), owned=state.get("pets") or (), pets=pets)
+
+
+def pet_json(pet, xp: float) -> dict:
+    """The response's pet fields for `xp` XP: petChance in percent (None when the skill has no pet) and pet
+    (id, name, owned, scaleFactor: 1 in scaleFactor per XP)."""
+    from melvor2sim import planner
+
+    if pet is None:
+        return {"petChance": None, "pet": None}
+    return {
+        "petChance": planner.pet_chance(xp, pet["scale"]) * 100,
+        "pet": {"id": short_id(pet["id"]), "name": pet["name"], "owned": pet["owned"], "scaleFactor": pet["scale"]},
+    }
 
 
 def normalize_plan_result(
@@ -814,8 +828,10 @@ def normalize_plan_result(
     bank_by_name: dict | None = None,
     requirements_by_action: dict | None = None,
     passive_sources_by_action: dict | None = None,
+    pet: dict | None = None,
 ) -> dict:
-    """Normalize melvor2sim Planner.plan() output into a stable React schema."""
+    """Normalize melvor2sim Planner.plan() output into a stable React schema. `pet`: the skill's pet
+    (skill_pet), for the chance of finding it on the way."""
     if not isinstance(res, dict):
         return {"ok": False, "error": "Unexpected plan output"}
     if res.get("error"):
@@ -1028,7 +1044,7 @@ def normalize_plan_result(
         "totalHours": total_hours,
         "totalActions": total_actions,
         "effectiveXpHr": (remaining_xp / total_hours) if total_hours > 0 else 0.0,
-        "petChance": pet_chance_pct(remaining_xp),
+        **pet_json(pet, remaining_xp),
         "stages": stages,
         "otherSkills": other_skills,
         "products": products[:25],
@@ -1039,6 +1055,8 @@ def normalize_plan_result(
 
 
 def cmd_profile(world):
+    from melvor2sim import calculator
+
     warnings = []
     state = world.state
 
@@ -1064,6 +1082,7 @@ def cmd_profile(world):
     collect_bank(state.get("bank") or {}, bank)
 
     items_catalog = load_items_catalog(world)
+    pets = calculator.objects("Pet")
     bonuses_by_skill, mastery_ranks = extract_bonuses_and_ranks(world, warnings)
     unit_seconds = {}
     actions = extract_live_actions(world, items_catalog, warnings, unit_seconds)
@@ -1100,12 +1119,14 @@ def cmd_profile(world):
         "xpTable": xp_table(),
         "plannerMaxLevel": planner_max_level(),
         UNIT_SECONDS: unit_seconds,
+        SKILL_PETS: {sk: skill_pet(state, sk, pets) for sk in levels},
     }
 
 
-# cmd_profile's private entry: each item's fastest active time to obtain one unit. The server keeps it for /afk
-# and takes it out of the profile response.
+# cmd_profile's private entries, which the server keeps for /afk and takes out of the profile response: each
+# item's fastest active time to obtain one unit (seconds), and each skill's pet (skill_pet).
 UNIT_SECONDS = "_unitSeconds"
+SKILL_PETS = "_skillPets"
 XP_TABLE_LEVELS = 120
 
 
@@ -1145,13 +1166,14 @@ def cmd_rates(world, custom_actions: list) -> dict:
     return {"ok": True, "rates": out}
 
 
-def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "auto") -> dict:
+def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "auto",
+            skill_pets: dict | None = None) -> dict:
     """An offline session of `hours` on one action from the save's bank, using the profile's engine rates.
+    `skill_pets`: each skill's pet (skill_pet), for the chance of finding it in the session.
 
     The session stops when an input runs out. action_id "auto" picks the action with the most XP over the
     window among those the bank can run to the end (else the most XP overall)."""
-    from melvor2sim import planner
-
+    skill_pets = skill_pets or {}
     levels = {
         sk: (v if isinstance(v, dict) else {"level": v}) for sk, v in (profile.get("levels") or {}).items()
     }
@@ -1217,7 +1239,7 @@ def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "aut
             "endLevel": end_level,
             "levelsGained": max(0, end_level - skill_level(action["skill"])),
             "totalGp": actual * rates["grossGpPerAction"],
-            "petChance": planner.pet_chance(total_xp) * 100,
+            **pet_json(skill_pets.get(action["skill"]), total_xp),
         }
 
     result = None
@@ -1323,12 +1345,13 @@ def cmd_plan(world, skill: str, target: int, mode: str):
         )
 
     normalized_skill = short_id(matched_skill)
+    pet = skill_pet(state, normalized_skill)
     bank_by_name = {
         world.name(item_id).casefold(): float(qty)
         for item_id, qty in (state.get("bank") or {}).items()
     }
     available_plan = normalize_plan_result(
-        res, normalized_skill, int(target), cur_lvl, cur_xp, bank_by_name=bank_by_name
+        res, normalized_skill, int(target), cur_lvl, cur_xp, bank_by_name=bank_by_name, pet=pet
     )
 
     future_plan = None
@@ -1425,6 +1448,7 @@ def cmd_plan(world, skill: str, target: int, mode: str):
                 bank_by_name=bank_by_name,
                 requirements_by_action=unmet_by_action,
                 passive_sources_by_action=passive_sources_by_action,
+                pet=pet,
             )
             future_plan["assumptions"] = (
                 f"Assumes other skills are level {future_level} and unmet action unlocks are completed. "

@@ -39,7 +39,7 @@ class Engine:
         self.world = None
         self.loaded = None  # (fullPath, mtimeMs) of the save the World holds
         self.profile_cache = {}  # one entry: (id, mtimeMs) -> profile response
-        self.unit_seconds = {}  # the same key -> each item's fastest time to obtain one unit, for /afk
+        self.afk_inputs = {}  # the same key -> the profile's private entries /afk needs (adapter.UNIT_SECONDS...)
 
     def run(self, save: saves.SaveMeta, command, *args):
         with self.lock:
@@ -69,13 +69,15 @@ class Engine:
         if not force and key in self.profile_cache:
             return self.profile_cache[key]
         result = {"ok": True, "meta": save.model_dump(), **self.run(save, adapter.cmd_profile)}
-        self.unit_seconds = {key: result.pop(adapter.UNIT_SECONDS, {})}
+        self.afk_inputs = {key: {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}}
         self.profile_cache = {key: result}
         return result
 
     def afk(self, save: saves.SaveMeta, hours: int, action: str) -> dict:
         profile = self.profile(save)
-        return adapter.cmd_afk(profile, self.unit_seconds.get((save.id, save.mtimeMs), {}), hours, action)
+        private = self.afk_inputs.get((save.id, save.mtimeMs), {})
+        return adapter.cmd_afk(profile, private.get(adapter.UNIT_SECONDS, {}), hours, action,
+                               private.get(adapter.SKILL_PETS, {}))
 
 
 class Events:

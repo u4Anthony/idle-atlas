@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Layers, Zap, Package, Loader2, RefreshCw, PauseCircle, AlertTriangle } from 'lucide-react';
 import { clampLevel, levelToXp, maxLevel } from '../xpTable';
 import { fmtNum, fmtExact, fmtTime } from '../format';
+import PetKpi from '../ui/PetKpi.jsx';
 import { SKILLS } from '../data/defaults';
 import StageAllocationCard from '../ui/StageAllocationCard.jsx';
 import KpiCard from '../ui/KpiCard.jsx';
@@ -129,7 +130,6 @@ function SkillLevelingWorkspace({
   const totalHours = activePlan?.totalHours || 0;
   const totalActions = activePlan?.totalActions || 0;
   const effectiveXpHr = activePlan?.effectiveXpHr || 0;
-  const petChance = activePlan?.petChance || 0;
 
   const skillBonuses = liveCatalog?.bonusesBySkill?.[selectedSkill];
   const globalBonuses = liveCatalog?.bonusesBySkill?.Global;
@@ -336,7 +336,7 @@ function SkillLevelingWorkspace({
             <KpiCard label="Total Time" value={fmtTime(totalHours)} sub={`${totalHours.toFixed(1)} hrs`} accent="text-amber-400" />
             <KpiCard label="Effective XP/hr" value={fmtNum(effectiveXpHr, 1)} sub="Weighted avg" accent="text-emerald-400" />
             <KpiCard label="Total Actions" value={fmtNum(totalActions, 1)} sub={fmtExact(totalActions)} accent="text-slate-200" />
-            <KpiCard label="Pet Drop Chance" value={`${petChance.toFixed(1)}%`} sub="1 / 13.03M XP" accent="text-purple-400" />
+            <PetKpi pet={activePlan.pet} chance={activePlan.petChance} decimals={1} />
           </div>
 
           <StageAllocationCard

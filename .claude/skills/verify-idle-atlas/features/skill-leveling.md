@@ -10,6 +10,7 @@ Skill Leveling plans a route from a skill's current level to a target level. It 
 - `level-modes` switches between `Available Now · Use Bank`, `Available Now · Gather/Buy` and `Available Now · No Shop`.
 - `level-stages` shows the stage table `Time Allocation by Stage · Available Now` and, when the engine provides one, `Best Path with Further Unlocks`.
 - `level-live-plan` shows the engine plan with a `Live Save Engine` badge.
+- `level-pet` shows the chance of the skill's pet over the route (the game's Pet table: 1 in its ScaleFactor per XP), or `Owned` when the save already has the pet.
 - `level-plan-states` shows loading, error with `Retry`, an out-of-range target as a validation message, and paused (`Last Plan · Sync Paused` or `Sync is paused`) instead of numbers the engine didn't send.
 
 ## How to get to it (user POV)

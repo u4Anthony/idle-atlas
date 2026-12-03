@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 import KpiCard from '../ui/KpiCard.jsx';
+import PetKpi from '../ui/PetKpi.jsx';
 
 // ============================================================================
 // WORKSPACE 3: OFFLINE / AFK PLANNER
@@ -163,7 +164,7 @@ function AfkPlannerWorkspace({ liveSync }) {
             <KpiCard label="Expected XP" value={fmtNum(sim.totalXp)} sub={`+${sim.levelsGained} lvls (→ Lv ${sim.endLevel})`} accent="text-sky-400" />
             <KpiCard label="Actions Completed" value={fmtExact(sim.actualActions)} sub={`${sim.interval.toFixed(2)}s / act`} accent="text-slate-200" />
             <KpiCard label="Gross GP Value" value={fmtNum(sim.totalGp)} sub="Outputs / drops" accent="text-amber-400" />
-            <KpiCard label="Pet Drop Chance" value={`${sim.petChance.toFixed(2)}%`} sub="During session" accent="text-purple-400" />
+            <PetKpi pet={sim.pet} chance={sim.petChance} decimals={2} />
           </div>
         </>
       )}

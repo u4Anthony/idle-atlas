@@ -40,10 +40,31 @@ def xp_table(up_to=MAX_LEVEL):
 XP = xp_table(MAX_LEVEL + 1)   # XP[L] = total XP needed to reach level L (checked against every skill in a real save)
 
 
-def pet_chance(xp):
-    """Chance (0..1) of a skill pet over `xp` XP: each XP rolls 1 in XP[99]. Ported from Idle Atlas's
-    frontend; not checked against the game."""
-    return -math.expm1(xp * math.log1p(-1 / XP[99])) if xp > 0 else 0.0
+def skill_pet(skill, owned=(), pets=None):
+    """The skill's own pet in the game's Pet table (`pets`: id -> row; default: the table): the pet whose
+    trigger is ChancePerExperience on the skill's Experience, with the smallest ScaleFactor (the base pet, not
+    the master pet). Returns dict(id, name, scale, owned), owned when the save's pets (`owned`) include it,
+    or None when the skill has no such pet."""
+    pets = calc.objects("Pet") if pets is None else pets
+    found = []
+    for pid, p in pets.items():
+        trig = p.get("Trigger") or {}
+        data = trig.get("Data") or {}
+        comp = data.get("Component") or {}
+        if (cmb.short(trig.get("Type") or "") == "ChancePerExperience" and data.get("ScaleFactor")
+                and cmb.short(comp.get("Entity") or "") == skill and comp.get("Component") == "Experience"):
+            found.append((data["ScaleFactor"], pid, p))
+    if not found:
+        return None
+    scale, pid, p = min(found, key=lambda f: f[0])
+    return dict(id=pid, name=p.get("DisplayName") or cmb.short(pid), scale=scale,
+                owned=cmb.short(pid) in {cmb.short(o) for o in owned})
+
+
+def pet_chance(xp, scale):
+    """Chance (0..1) of a ChancePerExperience pet with this ScaleFactor over `xp` XP: 1 in `scale` per XP, so
+    `scale` XP is the expected XP per pet (as boosters' pet hints count it)."""
+    return -math.expm1(xp * math.log1p(-1 / scale)) if xp > 0 else 0.0
 
 
 def level_for(xp):

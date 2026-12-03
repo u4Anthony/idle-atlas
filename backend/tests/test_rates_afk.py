@@ -1,5 +1,5 @@
-"""POST /api/melvor/rates, GET /api/melvor/afk, /plan's target range and the profile's GP chains, with a stand-in
-World and synthetic profiles (no game tables)."""
+"""POST /api/melvor/rates, GET /api/melvor/afk and /plan's target range, the profile's GP chains and pets, with a
+stand-in World and synthetic profiles (no game tables)."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +13,7 @@ from backend.server import Engine, create_app
 from melvor2sim import calculator
 
 GOLD = calculator.GOLD
+MINER = {"id": "MelvorBase:Miner", "name": "Miner", "scale": 13_034_431, "owned": False}
 
 
 def bonus(stat, value, entity, context=None):
@@ -67,7 +68,15 @@ class AfkSessionTests(unittest.TestCase):
         # 1,200 + 10,000 XP = 11,200 XP: level 28 starts at 10,824 and level 29 at 12,031.
         self.assertEqual(session["endLevel"], adapter.level_for_xp(adapter.xp_table(), 11_200))
         self.assertEqual(session["endLevel"], 28)
-        self.assertAlmostEqual(session["petChance"], 100 * (1 - (1 - 1 / 13_034_431) ** 10_000), places=9)
+        self.assertIsNone(session["petChance"])  # no pet given for Smithing
+
+    def test_pet_chance_uses_the_skills_pet_and_says_when_the_save_has_it(self):
+        mine = action("mine", "Mining", 1, rates(3.0, 7))
+        session = adapter.cmd_afk(profile([mine]), {}, 1, "mine", {"Mining": MINER})["session"]
+        self.assertAlmostEqual(session["petChance"], 100 * (1 - (1 - 1 / 13_034_431) ** 8_400), places=9)
+        self.assertEqual(session["pet"], {"id": "Miner", "name": "Miner", "owned": False, "scaleFactor": 13_034_431})
+        owned = adapter.cmd_afk(profile([mine]), {}, 1, "mine", {"Mining": {**MINER, "owned": True}})["session"]
+        self.assertTrue(owned["pet"]["owned"])
 
     def test_unknown_or_locked_action_is_refused(self):
         locked = action("locked", "Mining", 1, rates(1.0, 1), unlocked=False)

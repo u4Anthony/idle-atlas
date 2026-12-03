@@ -1,4 +1,4 @@
-"""action_summary, custom_rate, xp_table and pet_chance on synthetic rate rows (no game tables)."""
+"""action_summary, custom_rate, xp_table, skill_pet and pet_chance on synthetic rows (no game tables)."""
 import math
 import unittest
 
@@ -164,9 +164,38 @@ class XpTableTests(unittest.TestCase):
         self.assertEqual(table[:101], planner.XP)
 
     def test_pet_chance(self):
-        self.assertEqual(planner.pet_chance(0), 0.0)
-        self.assertAlmostEqual(planner.pet_chance(13_034_431), 1 - math.exp(-1), places=6)
+        self.assertEqual(planner.pet_chance(0, 13_034_431), 0.0)
+        self.assertAlmostEqual(planner.pet_chance(13_034_431, 13_034_431), 1 - math.exp(-1), places=6)
+        self.assertAlmostEqual(planner.pet_chance(104_273_167, 104_273_167), 1 - math.exp(-1), places=6)
 
+
+def pet(pid, skill, scale, trigger="MelvorBase:ChancePerExperience", component="Experience"):
+    return {"Id": pid, "DisplayName": pid.title(), "Trigger": {"Type": trigger, "Data": {
+        "Component": {"Entity": f"MelvorBase:{skill}", "Component": component}, "ScaleFactor": scale}}}
+
+
+PETS = {f"MelvorBase:{p['Id']}": p for p in (
+    pet("MinerMaster", "Mining", 104_273_167),
+    pet("Miner", "Mining", 13_034_431),
+    pet("Chopper", "Woodcutting", 13_034_431),
+    pet("Other", "Fishing", 5, trigger="MelvorBase:SomethingElse"),
+    pet("Levels", "Fishing", 5, component="Level"),
+)}
+
+
+class SkillPetTests(unittest.TestCase):
+    def test_the_base_pet_and_its_scale_factor_come_from_the_pet_table(self):
+        self.assertEqual(planner.skill_pet("Mining", pets=PETS),
+                         dict(id="MelvorBase:Miner", name="Miner", scale=13_034_431, owned=False))
+
+    def test_owned_matches_the_saves_pets_with_or_without_the_namespace(self):
+        self.assertTrue(planner.skill_pet("Mining", owned=["MelvorBase:Miner"], pets=PETS)["owned"])
+        self.assertTrue(planner.skill_pet("Mining", owned=["Miner"], pets=PETS)["owned"])
+        self.assertFalse(planner.skill_pet("Mining", owned=["MelvorBase:MinerMaster"], pets=PETS)["owned"])
+
+    def test_a_skill_without_an_experience_pet_has_none(self):
+        self.assertIsNone(planner.skill_pet("Fishing", pets=PETS))
+        self.assertIsNone(planner.skill_pet("Cooking", pets=PETS))
 
 if __name__ == "__main__":
     unittest.main()
