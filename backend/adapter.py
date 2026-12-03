@@ -445,14 +445,24 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
     return out_actions
 
 
-def extract_idle_safety(world, actions: list) -> dict:
-    """Expose save-derived combat stats and currently available dangerous activities."""
+def combat_setup(world, food_id: str | None) -> dict:
+    """The worn loadout's fight setup, eating `food_id` (None: no food) from the bank."""
+    from melvor2sim import combat as cmb
+
+    setup = cmb.setup_from_state(world.state)
+    setup["food"] = food_id
+    setup["food_qty"] = (world.state.get("bank") or {}).get(food_id, 0) if food_id else 0
+    return setup
+
+
+def extract_idle_safety(world, actions: list, food_id: str | None) -> dict:
+    """Expose save-derived combat stats and currently available dangerous activities, eating `food_id`."""
     from melvor2sim import calculator
     from melvor2sim import combat as cmb
 
     state = world.state
     reqs = calculator.Requirements(state)
-    setup = cmb.setup_from_state(state)
+    setup = combat_setup(world, food_id)
     engine = world.engine(setup)
     bank = state.get("bank") or {}
 
@@ -555,7 +565,7 @@ def extract_idle_safety(world, actions: list) -> dict:
     for target in combat_targets:
         target["autoEatThresholdPct"] = round(auto_eat_pct * 100, 1)
         target["autoEatAtHp"] = round(auto_eat_pct * target["playerMaxHp"])
-    current_food_id = (state.get("food") or {}).get("food")
+    current_food_id = food_id
     foods = []
     for item_id, item in engine.items.items():
         food = (item.get("Capabilities") or {}).get(cmb.NS + "Food")
@@ -638,27 +648,20 @@ def cmd_safety(world, target_id: str, food_id: str = "") -> dict:
     """Run melvor2sim's combat survival estimate for one selected enemy and food."""
     from melvor2sim import combat as cmb
 
-    # Choosing a food edits the state, so work on a copy: the shared World must stay as the save left it.
-    world = copy.copy(world)
-    world.state = copy.deepcopy(world.state)
     try:
         area_id, enemy_id = target_id.split("|", 1)
     except ValueError:
         return {"ok": False, "error": "Invalid combat target."}
 
+    # The chosen food goes into this fight's setup only: the shared World's state stays as the save left it.
     food_id = food_id or None
-    food_state = world.state.get("food")
-    if not isinstance(food_state, dict):
-        food_state = {}
-        world.state["food"] = food_state
     if food_id:
         food_item = world.items.get(food_id)
         food_cap = ((food_item or {}).get("Capabilities") or {}).get(cmb.NS + "Food")
         quantity = int((world.state.get("bank") or {}).get(food_id, 0) or 0)
         if not food_cap or quantity <= 0:
             return {"ok": False, "error": "Choose food currently available in the bank."}
-    food_state["food"] = food_id
-    setup = cmb.setup_from_state(world.state)
+    setup = combat_setup(world, food_id)
 
     engine = world.engine(setup)
     area = engine.areas.get(area_id)
@@ -668,7 +671,7 @@ def cmd_safety(world, target_id: str, food_id: str = "") -> dict:
     if engine.area_ok(area) is not True or not engine.enemy_playable(enemy):
         return {"ok": False, "error": "That area or enemy is not verified as unlocked in this save."}
 
-    safety = extract_idle_safety(world, [])
+    safety = extract_idle_safety(world, [], food_id)
     selected_target = next(
         (target for target in safety.get("activities", {}).get("combat", []) if target["id"] == target_id),
         None,
@@ -973,7 +976,7 @@ def cmd_profile(world):
     bonuses_by_skill, mastery_ranks = extract_bonuses_and_ranks(world, warnings)
     actions = extract_live_actions(world, items_catalog, warnings)
     try:
-        safety = extract_idle_safety(world, actions)
+        safety = extract_idle_safety(world, actions, (world.state.get("food") or {}).get("food"))
     except Exception as ex:
         warnings.append(f"idle safety data unavailable: {ex}")
         safety = {"available": False, "reason": "Safety data could not be read from this save."}
