@@ -19,7 +19,7 @@ Use blue-grey stone, parchment, and antique metal as the base palette. Reserve f
 
 Keep most surfaces neutral and reserve accent colors for meaning. Use Alegreya for page headings, IBM Plex Sans for controls and prose, and IBM Plex Mono for XP, rates, quantities, and timers. Fall back to readable serif, sans-serif, and monospace families if web fonts are unavailable.
 
-The application canvas uses `public/bg/greenstone_bg_half.webp` (with the full-size WebP selected on high-density displays) under a dark slate overlay. Keep the texture visible in page gutters and spacing between panels; cards and controls stay blue-grey and opaque enough for readable data.
+The application canvas uses `frontend/public/bg/greenstone_bg_half.webp` (with the full-size WebP selected on high-density displays) under a dark slate overlay. Keep the texture visible in page gutters and spacing between panels; cards and controls stay blue-grey and opaque enough for readable data.
 
 ## Components and layout
 
