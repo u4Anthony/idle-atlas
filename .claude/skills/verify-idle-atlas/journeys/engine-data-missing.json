@@ -1,0 +1,84 @@
+{
+  "name": "engine-data-missing",
+  "sandbox": {
+    "save": "fixture",
+    "tables": false
+  },
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Game tables not built yet"
+      }
+    },
+    {
+      "note": "where the tables were expected",
+      "expectVisible": {
+        "text": "{{ENGINE_DATA}}/tables",
+        "exact": true
+      }
+    },
+    {
+      "note": "how to build them",
+      "expectText": {
+        "css": "main pre"
+      },
+      "contains": "python -I -m melvor2sim.build_tables"
+    },
+    {
+      "expectVisible": {
+        "text": "MELVOR2SIM_DATA",
+        "exact": true
+      }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Skill Leveling"
+      },
+      "attr": "aria-disabled",
+      "equals": "true"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Retry"
+      }
+    },
+    {
+      "note": "still missing after Retry",
+      "expectVisible": {
+        "role": "heading",
+        "name": "Game tables not built yet"
+      }
+    },
+    {
+      "aria": "engine-data-missing",
+      "within": {
+        "css": "main"
+      }
+    },
+    {
+      "screenshot": "engine-data-missing-desktop"
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "screenshot": "engine-data-missing-phone",
+      "fullPage": true
+    }
+  ]
+}

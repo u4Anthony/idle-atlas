@@ -16,19 +16,17 @@ The Gold Optimizer helps a user reach a GP goal in two ways: by ranking repeatab
 
 ## Driving it with drive.mjs
 
-Preconditions:
-
-- Baseline preset (185.0k GP, default bank, no locks).
+Preconditions: the save fixture and tables; wait for `Dynamic Live Engine`.
 
 - **Open.** Click `Gold Optimizer`. The heading `Gold-Making Optimizer` and the loops heading `Top Sustainable Methods (Net GP/hr)` appear.
 - **Goal.** Click `1M`. The target input (`{"css":"main input[type=number]"}`) reads `1000000`.
-- **Liquidation.** Click `Bank Liquidation`. The text `Goal shortfall: 815.0k GP` appears (1,000,000 − 185,000), along with a row starting `Cooked Lobster ×620`.
-- **Proof.** Run `journeys/gold-optimizer.json`. Artifacts: `loops-1m.png`, `liquidation-1m.{png,aria.txt}`.
-- **Keep-list interaction.** This is covered by `profile-keep-list.md` (`keep-liquidation`).
+- **Liquidation.** Click `Bank Liquidation`. `Goal shortfall:` and at least one table row (`main tbody tr`) appear.
+- **Proof.** `journeys/gold-optimizer.json`. Artifacts: `loops-1m.png`, `liquidation-1m.{png,aria.txt}`.
+- **Keep-list interaction.** Covered by `profile-keep-list.md` (`keep-liquidation`).
 
 ## Gotchas
 
 - The Target GP input has no label element, only a `Target GP:` span. Use the CSS target. It is the first number input in `main` on this tab.
 - The goal resets to 500000 when you leave the tab and come back. It isn't persisted.
 - The input enforces a minimum of 1000. Typing a smaller value snaps to 1000.
-- Item prices and processing chains come from bundled defaults unless a live save is loaded. Rates change once the live catalog arrives.
+- The shortfall and rows depend on the save's GP and bank. Values for one save are checked outside the repo.

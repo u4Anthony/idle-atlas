@@ -1,0 +1,213 @@
+{
+  "name": "no-save-screen",
+  "sandbox": {
+    "save": "none"
+  },
+  "timeoutMs": 30000,
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "note": "empty sandbox: the no-save screen, not placeholder numbers",
+      "expectVisible": {
+        "role": "heading",
+        "name": "No Melvor Idle 2 save found"
+      }
+    },
+    {
+      "note": "the folder searched is the sandbox",
+      "expectVisible": {
+        "text": "{{SAVES_ROOT}}",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "MELVOR_SAVES_ROOT",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "button",
+        "name": "Retry"
+      }
+    },
+    {
+      "note": "save-backed tabs are disabled, with a visible reason",
+      "expectAttr": {
+        "role": "button",
+        "name": "Gold Optimizer"
+      },
+      "attr": "aria-disabled",
+      "equals": "true"
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Profile & Bank"
+      },
+      "attr": "aria-disabled",
+      "equals": "true"
+    },
+    {
+      "expectVisible": {
+        "text": "Needs a save: these tabs open once a save loads."
+      }
+    },
+    {
+      "note": "no save numbers in the header",
+      "expectHidden": {
+        "text": "Total:"
+      }
+    },
+    {
+      "expectHidden": {
+        "css": "header select:not([title])"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "button",
+        "name": "Save / Load JSON"
+      }
+    },
+    {
+      "aria": "no-saves"
+    },
+    {
+      "screenshot": "no-saves-desktop"
+    },
+    {
+      "note": "pause and resume sync",
+      "click": {
+        "role": "button",
+        "name": "No Save Loaded"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "button",
+        "name": "Sync Paused"
+      }
+    },
+    {
+      "expectHidden": {
+        "role": "button",
+        "name": "Force refresh save file now"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Sync Paused"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "button",
+        "name": "No Save Loaded"
+      }
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "No Melvor Idle 2 save found"
+      }
+    },
+    {
+      "screenshot": "no-saves-phone",
+      "fullPage": true
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "note": "the game writes its first save",
+      "addSave": true
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Retry"
+      }
+    },
+    {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
+    },
+    {
+      "expectHidden": {
+        "role": "heading",
+        "name": "No Melvor Idle 2 save found"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Skill Leveling Optimizer",
+        "exact": false
+      }
+    },
+    {
+      "expectVisible": {
+        "css": "header select:not([title])"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Gold Optimizer"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Gold-Making Optimizer"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Skill Leveling"
+      }
+    },
+    {
+      "note": "wait for the engine's plan before the picture",
+      "expectVisible": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "screenshot": "ready-desktop"
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "screenshot": "ready-phone"
+    }
+  ]
+}
