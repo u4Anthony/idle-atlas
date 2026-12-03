@@ -1,5 +1,6 @@
 """Find Melvor Idle 2 saves under a save root, and watch them for changes."""
 import asyncio
+import math
 import os
 import re
 import sys
@@ -48,7 +49,8 @@ def save_root() -> Path:
 def _meta(steam_id: str, entry: os.DirEntry) -> SaveMeta:
     st = os.stat(entry.path)
     ns = st.st_mtime_ns
-    ms = ns // 1_000_000
+    mtime_ms = ns // 1_000_000_000 * 1e3 + ns % 1_000_000_000 / 1e6  # Node's formula
+    ms = math.floor(mtime_ms + 0.5)  # Node's stat.mtime is new Date(Math.round(mtimeMs))
     stamp = datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     return SaveMeta(
         id=f"{steam_id}/{entry.name}",
@@ -56,7 +58,7 @@ def _meta(steam_id: str, entry: os.DirEntry) -> SaveMeta:
         fileName=entry.name,
         fullPath=entry.path,
         size=st.st_size,
-        mtimeMs=ns // 1_000_000_000 * 1e3 + ns % 1_000_000_000 / 1e6,
+        mtimeMs=mtime_ms,
         updatedAt=f"{stamp}.{ms % 1000:03d}Z",
     )
 

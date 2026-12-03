@@ -28,18 +28,18 @@ class SavesTests(unittest.TestCase):
         with TestClient(create_app(self.root, dist=None)) as client:
             return client.get(url)
 
-    def write(self, rel, mtime):
+    def write(self, rel, mtime_ns):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x" * 7)
-        os.utime(path, (mtime, mtime))
+        os.utime(path, ns=(mtime_ns, mtime_ns))
         return path
 
     def test_lists_only_save_files_newest_first(self):
-        old = self.write("111/saves/save_a.sav", 1_700_000_000.5)
-        self.write("222/saves/SAVE_B.SAV", 1_700_000_100.25)
-        self.write("222/saves/backup.sav", 1_700_000_200)  # not save_*
-        self.write("333/save_c.sav", 1_700_000_300)  # not under saves/
+        old = self.write("111/saves/save_a.sav", 1_700_000_000_500_600_000)
+        self.write("222/saves/SAVE_B.SAV", 1_700_000_100_250_000_000)
+        self.write("222/saves/backup.sav", 1_700_000_200 * 10**9)  # not save_*
+        self.write("333/save_c.sav", 1_700_000_300 * 10**9)  # not under saves/
         (self.root / "notes.txt").write_text("not an account folder")
 
         res = self.get("/api/melvor/saves")
@@ -54,8 +54,8 @@ class SavesTests(unittest.TestCase):
             "fileName": "save_a.sav",
             "fullPath": str(old),
             "size": 7,
-            "mtimeMs": 1_700_000_000_500.0,
-            "updatedAt": "2023-11-14T22:13:20.500Z",
+            "mtimeMs": 1_700_000_000_500.6,
+            "updatedAt": "2023-11-14T22:13:20.501Z",  # rounded, like Node
         })
         self.assertTrue(all(ISO_MS.fullmatch(s["updatedAt"]) for s in body["saves"]))
 
@@ -72,7 +72,7 @@ class SavesTests(unittest.TestCase):
             self.assertEqual((res.status_code, res.json()), (404, {"ok": False, "error": "No save file found"}), url)
 
     def test_unknown_id_is_404_even_with_saves(self):
-        self.write("111/saves/save_a.sav", 1_700_000_000)
+        self.write("111/saves/save_a.sav", 1_700_000_000 * 10**9)
         res = self.get("/api/melvor/plan?id=999/save_z.sav")
         self.assertEqual((res.status_code, res.json()), (404, {"ok": False, "error": "No save file found"}))
 
