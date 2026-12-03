@@ -157,6 +157,21 @@
       }
     },
     {
+      "note": "hand-entered modifiers in old state are dropped: the save is their only source",
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "modifiers",
+        "absent": true
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "masteryRank",
+        "absent": true
+      }
+    },
+    {
       "screenshot": "after-import"
     },
     {
@@ -212,25 +227,25 @@
       }
     },
     {
-      "note": "what the preset seeded is reset",
+      "note": "what the preset seeded, and the retired modifier fields, are dropped",
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
         "path": "masteryRank",
-        "equals": "None"
+        "absent": true
       }
     },
     {
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
-        "path": "modifiers.astroXp",
-        "equals": 0
+        "path": "modifiers",
+        "absent": true
       }
     },
     {
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
         "path": "thugChestKey",
-        "equals": false
+        "absent": true
       }
     },
     {

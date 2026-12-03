@@ -92,6 +92,80 @@
         "path": "skills.Woodcutting.level",
         "equals": 70
       }
+    },
+    {
+      "note": "the edited level's XP comes from the engine's XP table (level 70 starts at 737,627 XP)",
+      "expectText": {
+        "text": "737,627 XP",
+        "exact": true
+      },
+      "contains": "737,627"
+    },
+    {
+      "note": "pausing sync keeps the last plan, labelled as such",
+      "click": {
+        "role": "button",
+        "name": "Live Sync"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Last Plan · Sync Paused",
+        "exact": true
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
+      }
+    },
+    {
+      "note": "a mode with no plan received says sync is paused instead of showing numbers",
+      "click": {
+        "role": "button",
+        "name": "Available Now · No Shop"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Sync is paused",
+        "exact": false
+      }
+    },
+    {
+      "expectHidden": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
+      }
+    },
+    {
+      "screenshot": "paused-no-plan"
+    },
+    {
+      "note": "resuming loads the engine's plan for that mode",
+      "click": {
+        "role": "button",
+        "name": "Sync Paused"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
+      }
     }
   ]
 }

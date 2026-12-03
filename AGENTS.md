@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-The React interface and current workspaces live in `frontend/src/App.jsx`; shared save-sync state is in `frontend/src/hooks/useMelvorLiveSync.js`. `backend/` is the Python API server (FastAPI): `server.py` serves `/api/melvor/*` (and a built frontend), `saves.py` finds and watches saves, and `adapter.py` turns the engine's World into the app's profile, plan and safety payloads. The simulation engine, a fork of upstream melvor2sim, is the installable package `engine/melvor2sim/` (formulas, Python tests); `engine/FORK.md` records the upstream commit and our changes. Static assets live in `frontend/public/` and `frontend/src/assets/`; generated game data belongs under the engine's ignored `data/` directory, or `$MELVOR2SIM_DATA`.
+The React interface and current workspaces live in `frontend/src/App.jsx`; shared save-sync state is in `frontend/src/hooks/useMelvorLiveSync.js`. `backend/` is the Python API server (FastAPI): `server.py` serves `/api/melvor/*` (and a built frontend), `saves.py` finds and watches saves, and `adapter.py` turns the engine's World into the app's profile (every action with its engine `rates`, and the `xpTable`), plan, rates, AFK and safety payloads. The simulation engine, a fork of upstream melvor2sim, is the installable package `engine/melvor2sim/` (formulas, Python tests); `engine/FORK.md` records the upstream commit and our changes. Static assets live in `frontend/public/` and `frontend/src/assets/`; generated game data belongs under the engine's ignored `data/` directory, or `$MELVOR2SIM_DATA`.
 
 ## Build and Development
 
@@ -21,7 +21,7 @@ The root package has no frontend test script. Live profiles, plans and safety ch
 
 ## Style and Naming
 
-Use two spaces in JavaScript/JSX and four spaces in Python. Match nearby formatting; ESLint is the JavaScript/JSX check. Name React components in PascalCase, hooks with the `use` prefix (for example, `useMelvorLiveSync`), helpers in camelCase, and constants in UPPER_SNAKE_CASE. Keep game calculations in the engine or adapters rather than duplicating formulas in UI components.
+Use two spaces in JavaScript/JSX and four spaces in Python. Match nearby formatting; ESLint is the JavaScript/JSX check. Name React components in PascalCase, hooks with the `use` prefix (for example, `useMelvorLiveSync`), helpers in camelCase, and constants in UPPER_SNAKE_CASE. Keep game calculations in the engine or adapters rather than duplicating formulas in UI components: the frontend has no game math, and `frontend/src/xpTable.js` only looks levels up in the profile's `xpTable`.
 
 ## Design Reference
 

@@ -193,8 +193,8 @@ try {
     } else if (step.expectStorage) {
       // Side-effect check: read the persisted app state and compare one dotted path. A `*` part matches any key,
       // and the step passes if any match equals (e.g. `keepList.*` for a keep-list entry whose id the journey
-      // doesn't know).
-      const { key, path: p, equals } = step.expectStorage;
+      // doesn't know). `"absent": true` instead of `equals` asserts the path is not stored at all.
+      const { key, path: p, equals, absent } = step.expectStorage;
       const got = await page.evaluate(([k, pp]) => {
         let vs = [JSON.parse(localStorage.getItem(k) || 'null')];
         for (const part of pp.split('.')) {
@@ -202,10 +202,13 @@ try {
         }
         return pp.split('.').includes('*') ? vs : vs[0];
       }, [key, p]);
-      const hit = p.split('.').includes('*')
+      const hit = absent
+        ? (p.split('.').includes('*') ? got.every((v) => v === undefined) : got === undefined)
+        : p.split('.').includes('*')
         ? got.some((v) => JSON.stringify(v) === JSON.stringify(equals))
         : JSON.stringify(got) === JSON.stringify(equals);
-      if (!hit) throw new Error(`localStorage ${key}.${p} = ${JSON.stringify(got)}, expected ${JSON.stringify(equals)}`);
+      const expected = absent ? 'no value' : JSON.stringify(equals);
+      if (!hit) throw new Error(`localStorage ${key}.${p} = ${JSON.stringify(got)}, expected ${expected}`);
       detail = JSON.stringify(got);
     } else if (step.wait) {
       await page.waitForTimeout(step.wait);

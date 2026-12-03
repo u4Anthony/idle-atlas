@@ -2,12 +2,14 @@
 
 The Gold Optimizer helps a user reach a GP goal in two ways: by ranking repeatable GP methods by net GP/hr (`Sustainable GP Loops`), and by planning which bank stacks to sell and in what quantity (`Bank Liquidation`). Protected keep-list items are never planned for sale.
 
+Every rate is the engine's, from each action's `rates` in the profile (custom actions: `POST /api/melvor/rates`), with the save's own bonuses: net GP/hr and XP/hr with the full input chain, and, for processing, input use per action after preservation, output value per action and interval. The tab only ranks, filters and adds them up. An action whose input has no source in this save has no chain rate and is left out of the loops; its XP/hr shows `—` where it appears.
+
 ## Sub-features
 
 - `gold-target` sets the GP goal with a number or a chip (`18k (Ranch)`, `100k`, `500k`, `1M`, `5M`).
 - `gold-loops` ranks sustainable methods under `Top Sustainable Methods (Net GP/hr)`.
 - `gold-liquidation` shows the goal shortfall and a per-item sell plan.
-- `gold-filters` provides the `Unlocked Only` and `Thug Chest Key Owned` checkboxes.
+- `gold-filters` provides the `Unlocked Only` checkbox. (The Thug Chest Key comes from the save's toolbelt bonuses now; there is no checkbox.)
 
 ## How to get to it (user POV)
 
