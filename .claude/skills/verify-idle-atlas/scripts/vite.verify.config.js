@@ -1,5 +1,5 @@
 // Verification-only Vite config: the repo's own config, plus a per-run dependency cache so a
-// verification server can run beside the developer's `npm run dev` (launch.sh passes
+// verification server can run beside the developer's `npm --prefix frontend run dev` (launch.sh passes
 // --bypass-lock). Without a separate cacheDir, two servers would race on frontend/node_modules/.vite.
 import process from 'node:process';
 import base from '../../../../frontend/vite.config.js';

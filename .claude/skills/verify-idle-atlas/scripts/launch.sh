@@ -81,7 +81,7 @@ MELVOR_SAVES_ROOT="$RUN_DIR/saves" MELVOR2SIM_DATA="$RUN_DIR/engine-data" setsid
 ' "$RUN_DIR" "$PY" "$API_PORT" "$DIST" >"$RUN_DIR/api.log" 2>&1 < /dev/null &
 
 if [[ "$MODE" == dev ]]; then
-  # Own config + cache dir + --bypass-lock: runs coexist with each other and with `npm run dev`.
+  # Own config + cache dir + --bypass-lock: runs coexist with each other and with `npm --prefix frontend run dev`.
   IDLE_ATLAS_PORT="$API_PORT" VERIFY_VITE_CACHE_DIR="$RUN_DIR/vite-cache" setsid sh -c '
     echo $$ > "$0/web.pid"
     exec "$1/frontend/node_modules/.bin/vite" "$1/frontend" --config "$2" --bypass-lock \
