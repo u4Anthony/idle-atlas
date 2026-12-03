@@ -1,11 +1,8 @@
-#!/usr/bin/env python3
+"""The app's view of melvor2sim: profile, plan and safety payloads built from a loaded World.
+
+Each command takes the backend's shared melvor2sim World (backend/server.py loads the selected save into it)
+and returns a JSON-ready dict. None of them may change the World's state.
 """
-Dynamic Melvor Idle 2 engine bridge backed by melvor2sim (engine/; pip install -e engine).
-Supports:
-  --cmd profile --save <path.sav>
-  --cmd plan    --save <path.sav> --skill Woodcutting --target 80 --mode self_sufficient
-"""
-import argparse
 import contextlib
 import copy
 import csv
@@ -13,9 +10,7 @@ import io
 import json
 import random
 import re
-import subprocess
 import sys
-from pathlib import Path
 
 from melvor2sim import paths
 
@@ -38,24 +33,6 @@ def extract_field(obj, *keys, default=None):
         if hasattr(obj, key):
             return getattr(obj, key)
     return default
-
-
-def load_world(save_path: Path):
-    """Decode the selected save into the local simulator cache, then load it."""
-    resolved = save_path.resolve()
-    subprocess.run(
-        [sys.executable, "-I", "-m", "melvor2sim.read_save", "--save", str(resolved)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-
-    # Suppress any progress prints from melvor2sim during initialization
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        from melvor2sim import sim_server
-
-        world = sim_server.World()
-    return world
 
 
 def extract_gp(raw: dict) -> int:
@@ -297,57 +274,53 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
     live_by_key = {}
     chain_rows_by_key = {}
     future_chain_rows_by_key = {}
-    reqs = None
-    try:
-        from melvor2sim import calculator
+    from melvor2sim import calculator
 
-        state = world.state
-        bonuses = getattr(world, "bonuses", None)
-        reqs = calculator.Requirements(state)
-        if bonuses is not None:
-            with contextlib.redirect_stdout(io.StringIO()):
-                current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs)
-                live_by_key = current_rates
-                gold_key = next(
-                    (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
-                    "GP",
-                )
-                item_name = world.name
-                price = world.price
+    state = world.state
+    bonuses = getattr(world, "bonuses", None)
+    reqs = calculator.Requirements(state)
+    if bonuses is not None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs)
+            live_by_key = current_rates
+            gold_key = next(
+                (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
+                "GP",
+            )
+            item_name = world.name
+            price = world.price
 
-                def chain_rows(rates, requirements, action_state):
-                    # Farmed/passive produce is finite and takes real growth time; don't treat it as a free,
-                    # unlimited ingredient in a sustained gold rate.
-                    sources = calculator.zero_time_sources(requirements, gold_key, rates=rates)
+            def chain_rows(rates, requirements, action_state):
+                # Farmed/passive produce is finite and takes real growth time; don't treat it as a free,
+                # unlimited ingredient in a sustained gold rate.
+                sources = calculator.zero_time_sources(requirements, gold_key, rates=rates)
+                best = calculator.solve_chains(rates, sources)
+                if calculator.drop_unsourced_supplies(rates, best):
                     best = calculator.solve_chains(rates, sources)
-                    if calculator.drop_unsourced_supplies(rates, best):
-                        best = calculator.solve_chains(rates, sources)
-                    rows = {}
-                    for key, rate in rates.items():
-                        if rate.get("converter"):
-                            continue
-                        row, _ = calculator.chain_row(
-                            key, rates, best, sources, item_name, price, gold_key, state=action_state
-                        )
-                        if row:
-                            rows[key] = row
-                    return rows
+                rows = {}
+                for key, rate in rates.items():
+                    if rate.get("converter"):
+                        continue
+                    row, _ = calculator.chain_row(
+                        key, rates, best, sources, item_name, price, gold_key, state=action_state
+                    )
+                    if row:
+                        rows[key] = row
+                return rows
 
-                chain_rows_by_key = chain_rows(current_rates, reqs, state)
+            chain_rows_by_key = chain_rows(current_rates, reqs, state)
 
-                planner_module = sys.modules[world.planner.__class__.__module__]
-                max_level = planner_module.MAX_LEVEL
-                future_state = copy.deepcopy(state)
-                future_xp = planner_module.XP[max_level]
-                for skill_info in future_state.get("skills", {}).values():
-                    skill_info["level"] = max_level
-                    skill_info["xp"] = max(float(skill_info.get("xp", 0) or 0), float(future_xp))
-                future_reqs = calculator.Requirements(future_state)
-                future_reqs.assume_unlocks = True
-                future_rates, _, _ = calculator.action_rates(raw_actions, future_state, bonuses, future_reqs)
-                future_chain_rows_by_key = chain_rows(future_rates, future_reqs, future_state)
-    except Exception as ex:
-        warnings.append(f"calculator chain-row enrichment note: {ex}")
+            planner_module = sys.modules[world.planner.__class__.__module__]
+            max_level = planner_module.MAX_LEVEL
+            future_state = copy.deepcopy(state)
+            future_xp = planner_module.XP[max_level]
+            for skill_info in future_state.get("skills", {}).values():
+                skill_info["level"] = max_level
+                skill_info["xp"] = max(float(skill_info.get("xp", 0) or 0), float(future_xp))
+            future_reqs = calculator.Requirements(future_state)
+            future_reqs.assume_unlocks = True
+            future_rates, _, _ = calculator.action_rates(raw_actions, future_state, bonuses, future_reqs)
+            future_chain_rows_by_key = chain_rows(future_rates, future_reqs, future_state)
 
     # Also try world.game.view('best_gp') / ('best_xp') if available on sim_server.World
     game_views = {}
@@ -661,11 +634,13 @@ def extract_idle_safety(world, actions: list) -> dict:
     }
 
 
-def cmd_safety(save_path: Path, target_id: str, food_id: str = "") -> dict:
+def cmd_safety(world, target_id: str, food_id: str = "") -> dict:
     """Run melvor2sim's combat survival estimate for one selected enemy and food."""
     from melvor2sim import combat as cmb
 
-    world = load_world(save_path)
+    # Choosing a food edits the state, so work on a copy: the shared World must stay as the save left it.
+    world = copy.copy(world)
+    world.state = copy.deepcopy(world.state)
     try:
         area_id, enemy_id = target_id.split("|", 1)
     except ValueError:
@@ -969,9 +944,8 @@ def normalize_plan_result(
     }
 
 
-def cmd_profile(save_path: Path):
+def cmd_profile(world):
     warnings = []
-    world = load_world(save_path)
     state = world.state
 
     header = state.get("header") or {}
@@ -1031,8 +1005,7 @@ def cmd_profile(save_path: Path):
     }
 
 
-def cmd_plan(save_path: Path, skill: str, target: int, mode: str):
-    world = load_world(save_path)
+def cmd_plan(world, skill: str, target: int, mode: str):
     state = world.state
 
     # Match exact skill key used by melvor2sim Planner
@@ -1197,36 +1170,3 @@ def cmd_plan(save_path: Path, skill: str, target: int, mode: str):
         "availablePlan": available_plan,
         "futurePlan": future_plan,
     }
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--cmd", choices=["profile", "plan", "safety"], required=True)
-    parser.add_argument("--save", required=True)
-    parser.add_argument("--skill", default="Woodcutting")
-    parser.add_argument("--target", type=int, default=80)
-    parser.add_argument("--mode", default="self_sufficient")
-    parser.add_argument("--activity-id", default="")
-    parser.add_argument("--food", default="")
-    parser.add_argument("--raw", action="store_true")
-    args = parser.parse_args()
-
-    save_path = Path(args.save)
-    if args.cmd == "profile":
-        out = cmd_profile(save_path)
-    elif args.cmd == "safety":
-        out = cmd_safety(save_path, args.activity_id, args.food)
-    else:
-        if args.raw:
-            world = load_world(save_path)
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                out = world.planner.plan(args.skill, args.target, use_bank=(args.mode == "bank_first"))
-        else:
-            out = cmd_plan(save_path, args.skill, args.target, args.mode)
-
-    print(json.dumps(out, default=str))
-
-
-if __name__ == "__main__":
-    main()

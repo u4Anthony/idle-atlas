@@ -17,8 +17,9 @@ other upstream commit matched more files.
 - `calculator.py`, `planner.py`: shop orders with item costs become gated conversion steps, and route stages check
   their GP spend against the balance.
 - `game_api.py` (`best`): removed the unused local `gold` (ruff F841). No behaviour change.
-- `tests/`: added `test_save_bank_v32.py`, `test_shop_purchase_sources.py`, and `test_plan_sources.py` (which tests
-  the app's adapter in `scripts/`, not the engine).
+- `read_save.py`: `write_decoded(path)` decodes one save into `paths.SAVE` and returns the state and its active bonuses; `main()` calls it
+  and prints the summary. The app's backend calls it in-process. No behaviour change for the CLI.
+- `tests/`: added `test_save_bank_v32.py` and `test_shop_purchase_sources.py`.
 - Packaging: `pyproject.toml` and `melvor2sim/__init__.py` make it the package `melvor2sim` (`pip install -e engine`;
   this replaces `requirements.txt`). Sibling imports are package-relative and the `sys.path` inserts are gone, so the
   scripts run as `python -I -m melvor2sim.<module>`; the README, docstrings and the in-game panel's `loader.gd` use
