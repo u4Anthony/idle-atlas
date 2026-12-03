@@ -11,12 +11,12 @@ import json
 import logging
 import threading
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal, Union
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import adapter, saves
@@ -106,6 +106,55 @@ class SafetyQuery(BaseModel):
     food: str = ""
 
 
+class StatusQuery(BaseModel):
+    id: str = ""
+
+
+# GET /api/melvor/status: whether the app can show save data, and if not, why. One state from a fixed set,
+# checked in this order; each carries what the no-save screen needs to explain it.
+ENGINE_DATA_DOCS = "engine/melvor2sim/README.md#quick-start"
+ENGINE_DATA_BUILD = ["python -I -m melvor2sim.unpack_melvor", "python -I -m melvor2sim.build_tables"]
+
+
+class NoSavesFound(BaseModel):
+    state: Literal["no_saves_found"] = "no_saves_found"
+    saveRoot: str  # the folder searched (MELVOR_SAVES_ROOT, else the game's default)
+
+
+class EngineDataMissing(BaseModel):
+    state: Literal["engine_data_missing"] = "engine_data_missing"
+    dataDir: str  # MELVOR2SIM_DATA, else the engine's data/ folder
+    tablesDir: str  # where the game tables were expected
+    build: list[str] = ENGINE_DATA_BUILD
+    docs: str = ENGINE_DATA_DOCS
+
+
+class DecodeFailed(BaseModel):
+    state: Literal["decode_failed"] = "decode_failed"
+    save: saves.SaveMeta
+    error: str
+
+
+class Ready(BaseModel):
+    state: Literal["ready"] = "ready"
+    save: saves.SaveMeta
+
+
+SaveStatus = Annotated[Union[NoSavesFound, EngineDataMissing, DecodeFailed, Ready], Field(discriminator="state")]
+
+
+def engine_tables() -> Path:
+    from melvor2sim import paths  # imported here: it reads MELVOR2SIM_DATA when it loads
+
+    return paths.TABLES
+
+
+def engine_data_dir() -> Path:
+    from melvor2sim import paths
+
+    return paths.DATA_DIR
+
+
 def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) -> FastAPI:
     """The app for one save root. `dist` is a built frontend to serve at `/`, if it has an index.html."""
     root = save_root or saves.save_root()
@@ -155,6 +204,23 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
     @app.get("/api/melvor/saves", response_model=saves.SaveList)
     def list_saves():
         return saves.SaveList(steamRoot=str(root), saves=saves.discover(root))
+
+    @app.get("/api/melvor/status", response_model=SaveStatus)
+    def status(q: StatusQuery = Query()):
+        found = saves.discover(root)
+        if not found:
+            return NoSavesFound(saveRoot=str(root))
+        tables = engine_tables()
+        if not (tables / "actions.json").is_file():
+            return EngineDataMissing(dataDir=str(engine_data_dir()), tablesDir=str(tables))
+        # An unknown id (a save deleted since the client listed it) falls back to the newest; `save` says which.
+        save = saves.pick(found, q.id) or found[0]
+        try:
+            engine.profile(save)  # cached, so the client's next /profile for this save is a cache hit
+        except Exception as exc:
+            logger.exception("Profile of save %s failed", save.id)
+            return DecodeFailed(save=save, error=f"{type(exc).__name__}: {exc}")
+        return Ready(save=save)
 
     @app.get("/api/melvor/profile")
     def profile(q: ProfileQuery = Query()):
