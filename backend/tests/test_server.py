@@ -7,11 +7,15 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import uvicorn
 from fastapi.testclient import TestClient
 
-from backend.server import create_app
+from backend import adapter
+from backend.saves import SaveMeta
+from backend.server import Engine, create_app
 
 ISO_MS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
 
@@ -109,6 +113,102 @@ class EventsTests(unittest.TestCase):
                 f'data: {{"status":"watching","steamRoot":"{tmp}"}}\n',
                 "\n",
             ])
+
+
+def fake_save(path: Path, mtime_ms: float) -> SaveMeta:
+    return SaveMeta(id=f"1/{path.name}", steamId="1", fileName=path.name, fullPath=str(path), size=1,
+                    mtimeMs=mtime_ms, updatedAt="2023-11-14T22:13:20.000Z")
+
+
+class EngineTests(unittest.TestCase):
+    """Engine.run with the engine's decoder and World replaced by fakes (no tables)."""
+
+    def setUp(self):
+        self.decoded = []
+        self.worlds = []
+        self.fail_next_decode = False
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.a, self.b = Path(tmp.name) / "save_a.sav", Path(tmp.name) / "save_b.sav"
+        for patcher in (mock.patch("melvor2sim.read_save.write_decoded", self.write_decoded),
+                        mock.patch("melvor2sim.sim_server.World", self.new_world)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.engine = Engine()
+
+    def write_decoded(self, path):
+        if self.fail_next_decode:
+            self.fail_next_decode = False
+            raise ValueError(f"corrupt save {path.name}")
+        self.decoded.append(path.name)
+
+    def new_world(self):
+        world = mock.Mock(name="World")
+        world.reload.side_effect = lambda run_reader: self.assertFalse(run_reader)
+        self.worlds.append(world)
+        return world
+
+    def holds(self, save):
+        return self.engine.run(save, lambda world: (world, self.decoded[-1]))
+
+    def test_switching_saves_reloads_the_world(self):
+        world, held = self.holds(fake_save(self.a, 1.0))
+        self.assertEqual(held, "save_a.sav")
+        self.holds(fake_save(self.a, 1.0))  # already held: no decode
+        self.assertEqual(self.decoded, ["save_a.sav"])
+        self.assertEqual(self.holds(fake_save(self.b, 1.0)), (world, "save_b.sav"))
+        self.assertEqual(self.holds(fake_save(self.a, 2.0)), (world, "save_a.sav"))  # A changed on disk
+        self.assertEqual(self.decoded, ["save_a.sav", "save_b.sav", "save_a.sav"])
+        self.assertEqual(len(self.worlds), 1)  # one World, reloaded
+        self.assertEqual(world.reload.call_count, 2)
+
+    def test_failed_load_leaves_nothing_half_loaded(self):
+        self.holds(fake_save(self.a, 1.0))
+        self.fail_next_decode = True
+        with self.assertRaisesRegex(ValueError, "corrupt save save_b.sav"):
+            self.holds(fake_save(self.b, 1.0))
+        self.assertIsNone(self.engine.loaded)
+        self.assertEqual(self.holds(fake_save(self.b, 1.0))[1], "save_b.sav")  # the next request loads B
+        self.assertEqual(self.holds(fake_save(self.a, 1.0))[1], "save_a.sav")  # and A is not mistaken as held
+
+    def test_missing_tables_is_an_error_not_an_exit(self):
+        with mock.patch("melvor2sim.sim_server.World", side_effect=SystemExit("no tables")):
+            with self.assertRaisesRegex(RuntimeError, "no tables"):
+                self.holds(fake_save(self.a, 1.0))
+        self.assertIsNone(self.engine.loaded)
+
+
+class ErrorTests(unittest.TestCase):
+    """Error bodies from the engine endpoints, with a stand-in World."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "1" / "saves").mkdir(parents=True)
+        (self.root / "1" / "saves" / "save_a.sav").write_bytes(b"x")
+        world = SimpleNamespace(state={"skills": {"Woodcutting": {"level": 1, "xp": 0}}},
+                                planner=SimpleNamespace(skills=lambda: [{"skill": "Woodcutting"}]))
+
+        def load(engine, path):
+            engine.world = world
+
+        patcher = mock.patch.object(Engine, "_load", load)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def get(self, url):
+        with TestClient(create_app(self.root, dist=None), raise_server_exceptions=False) as client:
+            return client.get(url)
+
+    def test_unexpected_error_is_500_with_type_and_message(self):
+        with mock.patch.object(adapter, "cmd_plan", side_effect=KeyError("Smithing")):
+            res = self.get("/api/melvor/plan?skill=Smithing")
+        self.assertEqual((res.status_code, res.json()), (500, {"ok": False, "error": "KeyError: 'Smithing'"}))
+
+    def test_unknown_skill_is_400(self):
+        res = self.get("/api/melvor/plan?skill=Nope&target=99")
+        self.assertEqual((res.status_code, res.json()), (400, {"ok": False, "error": "Unknown skill: Nope"}))
 
 
 class FrontendTests(unittest.TestCase):

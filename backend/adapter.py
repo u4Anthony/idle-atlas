@@ -1008,6 +1008,10 @@ def cmd_profile(world):
     }
 
 
+class UnknownSkill(ValueError):
+    """The plan asked for a skill this save doesn't have."""
+
+
 def cmd_plan(world, skill: str, target: int, mode: str):
     state = world.state
 
@@ -1027,6 +1031,8 @@ def cmd_plan(world, skill: str, target: int, mode: str):
             if short_id(cand).lower() == short_id(skill).lower():
                 matched_skill = cand
                 break
+    if short_id(matched_skill) not in (state.get("skills") or {}):
+        raise UnknownSkill(f"Unknown skill: {skill}")
 
     # Attach worn combat loadout automatically if planning a combat skill
     combat_skills = {"attack", "strength", "defence", "hitpoints", "ranged", "magic", "prayer", "slayer"}

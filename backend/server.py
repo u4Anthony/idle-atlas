@@ -8,11 +8,12 @@ import asyncio
 import contextlib
 import io
 import json
+import logging
 import threading
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -21,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from . import adapter, saves
 
 DEFAULT_DIST = Path(__file__).resolve().parents[1] / "dist"
+logger = logging.getLogger(__name__)
 
 
 def _json(payload, status=200) -> Response:
@@ -114,6 +116,7 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         try:
             events.broadcast("save-updated", await run_in_threadpool(engine.profile, save, True))
         except Exception as exc:  # reported to the client, as the old watcher did
+            logger.exception("Profile of changed save %s failed", save.id)
             events.broadcast("save-error", {"id": save.id, "error": str(exc)})
 
     @contextlib.asynccontextmanager
@@ -129,8 +132,25 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         errors = "; ".join(f"{'.'.join(map(str, e['loc'][1:]))}: {e['msg']}" for e in exc.errors())
         return _json({"ok": False, "error": errors}, 400)
 
-    def find(save_id: str):
-        return saves.pick(saves.discover(root), save_id)
+    @app.exception_handler(HTTPException)
+    async def http_error(request, exc):
+        return _json({"ok": False, "error": exc.detail}, exc.status_code)
+
+    @app.exception_handler(adapter.UnknownSkill)
+    async def unknown_skill(request, exc):
+        return _json({"ok": False, "error": str(exc)}, 400)
+
+    @app.exception_handler(Exception)
+    async def failed(request, exc):
+        # Starlette re-raises after this handler, so the server log already gets the traceback.
+        return _json({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 500)
+
+    def find(save_id: str, missing: str) -> saves.SaveMeta:
+        """The save with this id (the newest when empty), else a 404 with the text `missing`."""
+        save = saves.pick(saves.discover(root), save_id)
+        if save is None:
+            raise HTTPException(404, missing)
+        return save
 
     @app.get("/api/melvor/saves", response_model=saves.SaveList)
     def list_saves():
@@ -138,34 +158,19 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
 
     @app.get("/api/melvor/profile")
     def profile(q: ProfileQuery = Query()):
-        try:
-            save = find(q.id)
-            if save is None:
-                return _json({"ok": False, "error": f"No save_*.sav files found under {root}"}, 404)
-            return _json(engine.profile(save, force=q.force == "1"))
-        except Exception as exc:
-            return _json({"ok": False, "error": str(exc)}, 500)
+        save = find(q.id, f"No save_*.sav files found under {root}")
+        return _json(engine.profile(save, force=q.force == "1"))
 
     @app.get("/api/melvor/plan")
     def plan(q: PlanQuery = Query()):
-        try:
-            save = find(q.id)
-            if save is None:
-                return _json({"ok": False, "error": "No save file found"}, 404)
-            return _json(engine.run(save, adapter.cmd_plan, q.skill, q.target, q.mode))
-        except Exception as exc:
-            return _json({"ok": False, "error": str(exc)}, 500)
+        save = find(q.id, "No save file found")
+        return _json(engine.run(save, adapter.cmd_plan, q.skill, q.target, q.mode))
 
     @app.get("/api/melvor/safety")
     def safety(q: SafetyQuery = Query()):
-        try:
-            save = find(q.id)
-            if save is None:
-                return _json({"ok": False, "error": "No save file found"}, 404)
-            result = engine.run(save, adapter.cmd_safety, q.activity, q.food)
-            return _json(result, 200 if result.get("ok") else 400)
-        except Exception as exc:
-            return _json({"ok": False, "error": str(exc)}, 500)
+        save = find(q.id, "No save file found")
+        result = engine.run(save, adapter.cmd_safety, q.activity, q.food)
+        return _json(result, 200 if result.get("ok") else 400)
 
     @app.get("/api/melvor/events")
     async def stream():
