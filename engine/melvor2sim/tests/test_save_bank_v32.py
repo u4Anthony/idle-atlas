@@ -1,11 +1,11 @@
 """Save bank v31/v32 regression tests using synthetic, non-personal fixtures.
 
-Run in the melvor2sim repository root: python -m unittest discover -s tests -v
+Run with the package installed (pip install -e engine): python -m unittest discover -s engine/melvor2sim/tests -v
 """
 import struct
 import unittest
 
-from read_save import Reader, d_bank
+from melvor2sim.read_save import Reader, d_bank
 
 
 def i32(value):

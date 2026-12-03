@@ -164,19 +164,24 @@ Open a terminal (on Windows: PowerShell or Command Prompt) and run:
 
 ```
 git clone https://github.com/jtwilli/melvor2sim.git
-cd melvor2sim
-python -m pip install -r requirements.txt
 ```
 
-That installs the only dependency, `brotli`, which is used to decompress the save.
-
-Then, from the same folder:
+In Idle Atlas this fork lives in `engine/`. From the Idle Atlas repo root, install it as a package:
 
 ```
-python -I unpack_melvor.py
-python -I build_tables.py
-python -I read_save.py
-python -I calculator.py --open
+python -m pip install -e engine
+```
+
+That installs the package and its only dependency, `brotli`, which is used to decompress the save.
+Generated files go under `engine/melvor2sim/data/`; set `MELVOR2SIM_DATA` to use another folder. A non-editable install (`pip install ./engine`) must set `MELVOR2SIM_DATA`, because the default data folder is then inside the installed package.
+
+Then, from any folder:
+
+```
+python -I -m melvor2sim.unpack_melvor
+python -I -m melvor2sim.build_tables
+python -I -m melvor2sim.read_save
+python -I -m melvor2sim.calculator --open
 ```
 
 Your report opens in your browser. The first two commands take a few seconds.
@@ -200,7 +205,7 @@ Do the [Quick start](#quick-start) first, so the game data and your save have be
 read at least once. Then **close the game** and run, from the repo folder:
 
 ```
-python -I install_mod.py
+python -I -m melvor2sim.install_mod
 ```
 
 Start the game. The XP button appears in the top banner once your character has
@@ -224,10 +229,10 @@ first open after starting the game takes a few seconds while your save is read.
 
 | Command | What it does |
 |---|---|
-| `python -I install_mod.py --status` | Shows whether it's installed, and what the panel reported the last time the game ran (button found, server started, any errors) |
-| `python -I install_mod.py --uninstall` | Removes `override.cfg` and the copied scripts. The game is back to normal |
-| `python -I install_mod.py --exe PATH` | Installs for a game in a folder that isn't found automatically |
-| `python -I install_mod.py --port 9000` | Uses another port if 8765 is taken |
+| `python -I -m melvor2sim.install_mod --status` | Shows whether it's installed, and what the panel reported the last time the game ran (button found, server started, any errors) |
+| `python -I -m melvor2sim.install_mod --uninstall` | Removes `override.cfg` and the copied scripts. The game is back to normal |
+| `python -I -m melvor2sim.install_mod --exe PATH` | Installs for a game in a folder that isn't found automatically |
+| `python -I -m melvor2sim.install_mod --port 9000` | Uses another port if 8765 is taken |
 
 Run `install_mod.py` again after you pull a new version of this repo, so the game
 gets the updated scripts. The panel also reloads its scripts when they change, so a
@@ -235,7 +240,7 @@ reinstall while the game is running takes effect the next time you open it.
 
 **If the button doesn't appear:**
 
-1. Run `python -I install_mod.py --status`. If it says `override.cfg: not installed`,
+1. Run `python -I -m melvor2sim.install_mod --status`. If it says `override.cfg: not installed`,
    the install didn't reach the game folder. Close the game and run the installer
    again, or pass `--exe` with the path to `Melvor2.exe`.
 2. If it's installed but the status shows errors, a game update may have moved
@@ -377,8 +382,8 @@ With the in-game panel installed, just play: everything is in the XP button.
 Without it, after the first run you only need the last two commands:
 
 ```
-python -I read_save.py
-python -I calculator.py --open
+python -I -m melvor2sim.read_save
+python -I -m melvor2sim.calculator --open
 ```
 
 The game autosaves about every 10 seconds, so there's no need to close it first.
@@ -386,8 +391,8 @@ The game autosaves about every 10 seconds, so there's no need to close it first.
 To use the combat simulator and the levelling planner in your browser:
 
 ```
-python -I read_save.py
-python -I sim_server.py
+python -I -m melvor2sim.read_save
+python -I -m melvor2sim.sim_server
 ```
 
 The combat simulator opens at `http://127.0.0.1:8765`. The levelling planner is at
@@ -417,7 +422,7 @@ running with the panel installed, its server is already up and the panel's
 
 ## Using the combat simulator
 
-Run `python -I sim_server.py`. A browser tab opens at `http://127.0.0.1:8765`.
+Run `python -I -m melvor2sim.sim_server`. A browser tab opens at `http://127.0.0.1:8765`.
 The page is served by your own computer only; nothing goes online. Press Ctrl+C
 in the terminal to stop it.
 
@@ -516,13 +521,13 @@ folders for your save:
 The most recently saved `.sav` file is used. To see what was found:
 
 ```
-python -I paths.py
+python -I -m melvor2sim.paths
 ```
 
 To point the scripts somewhere else, use any one of these (the first one found wins):
 
-1. **Command-line option:** `python -I unpack_melvor.py --exe PATH` or
-   `python -I read_save.py --save PATH`
+1. **Command-line option:** `python -I -m melvor2sim.unpack_melvor --exe PATH` or
+   `python -I -m melvor2sim.read_save --save PATH`
 2. **Environment variable:** `MELVOR2_EXE` or `MELVOR2_SAVE`
 3. **Config file:** copy `config.example.json` to `config.local.json` and edit
    the paths. Git ignores this file, so your paths never end up in the repo.
@@ -573,7 +578,7 @@ If you have several characters, use `--save` to choose one.
 - Formulas follow the game's rules and are written out in
   [docs/FORMULAS.md](docs/FORMULAS.md).
 - **Combat** is a simulation of many fights, not a guess. You can check it against
-  your own recorded fights with `python -I calculator.py --check-combat`. Melee
+  your own recorded fights with `python -I -m melvor2sim.calculator --check-combat`. Melee
   kill speeds match closely. Ranged and magic haven't been checked against
   recorded fights yet. Some enemy effects aren't simulated (stacking and
   charging effects, lifesteal, reflect), and the report names them where they
@@ -609,8 +614,8 @@ the tool says and what you see in game.
 Re-run the first two commands before anything else:
 
 ```
-python -I unpack_melvor.py
-python -I build_tables.py
+python -I -m melvor2sim.unpack_melvor
+python -I -m melvor2sim.build_tables
 ```
 
 The tool is built against the Early Access release, save version 31. `read_save.py`
@@ -619,7 +624,7 @@ understand. If a game update changes something the tool relies on, it may need a
 update too. Check this repo for a newer version.
 
 If the in-game panel stops appearing after an update, run
-`python -I install_mod.py --status` and see
+`python -I -m melvor2sim.install_mod --status` and see
 [If the button doesn't appear](#installing-the-button).
 
 ## Files in this repo
@@ -644,15 +649,13 @@ If the in-game panel stops appearing after an update, run
 | `check_mod.py` | Developer tool: compiles the panel's scripts with the game's engine to catch errors |
 | `docs/FORMULAS.md` | The formulas used and what isn't modelled |
 | `config.example.json` | Template for `config.local.json` |
-| `requirements.txt` | Python dependency (`brotli`) |
+| `../pyproject.toml` | Package definition and its Python dependency (`brotli`) |
 
-Generated (git-ignored): `data/raw/`, `data/tables/`, `data/save/`, `data/calc/`.
+Generated (git-ignored): `data/raw/`, `data/tables/`, `data/save/`, `data/calc/`, under `MELVOR2SIM_DATA` when it is set.
 
 ## Idle Atlas integration changes
 
-`calculator.py` and `planner.py` include a local extension used by the parent app: unlimited GP shop orders with item costs are modeled as gated conversion steps, and route stages check their GP spend against the available balance. Preserve this extension when updating the vendored simulator.
-
-`game_api.py` (`best`): removed the unused local `gold`, which ruff's F841 check flagged. No behavior change.
+See [FORK.md](../FORK.md) for the upstream commit this fork started from and every local change.
 
 ## License
 

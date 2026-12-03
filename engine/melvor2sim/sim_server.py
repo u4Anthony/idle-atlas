@@ -4,10 +4,10 @@
             against one enemy or a Slayer master's auto-slayer
   /planner  levelling planner: the fastest route to a target level in any skill
 
-    python -I sim_server.py            # opens http://127.0.0.1:8765
-    python -I sim_server.py --port 9000 --no-browser
+    python -I -m melvor2sim.sim_server            # opens http://127.0.0.1:8765
+    python -I -m melvor2sim.sim_server --port 9000 --no-browser
 
-Starts from your save (run read_save.py first; the page's "Reload save" button
+Starts from your save (run `python -I -m melvor2sim.read_save` first; the page's "Reload save" button
 re-reads it). Listens on this computer only. Stop it with Ctrl+C.
 """
 import argparse
@@ -21,12 +21,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-sys.path.insert(0, str(ROOT))  # sibling modules, also under python -I
 
-import calculator as calc  # noqa: E402
-import combat as cmb       # noqa: E402
-import planner as plan_mod  # noqa: E402
-import game_api             # noqa: E402
+from . import calculator as calc
+from . import combat as cmb
+from . import planner as plan_mod
+from . import game_api
 
 NS = cmb.NS
 short = cmb.short
@@ -44,11 +43,11 @@ class World:
 
     def reload(self, run_reader=True):
         if run_reader:
-            subprocess.run([sys.executable, "-I", str(ROOT / "read_save.py")], cwd=ROOT, check=True,
+            subprocess.run([sys.executable, "-I", "-m", "melvor2sim.read_save"], check=True,
                            stdout=subprocess.DEVNULL)
         for p in (calc.TABLES / "actions.json", calc.SAVE / "player_state.json", calc.SAVE / "active_bonuses.json"):
             if not p.exists():
-                sys.exit(f"missing {p} - run build_tables.py and read_save.py first")
+                sys.exit(f"missing {p} - run `python -I -m melvor2sim.build_tables` and `python -I -m melvor2sim.read_save` first")
         self.state = calc.load(calc.SAVE / "player_state.json")
         self.active = calc.load(calc.SAVE / "active_bonuses.json")["active"]
         self.bonuses = calc.Bonuses(self.active, False)

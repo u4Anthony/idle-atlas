@@ -1,12 +1,8 @@
 """Shop purchase chains respect item costs, unlocks, and the available GP balance."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import calculator
-from planner import Planner
+from melvor2sim import calculator
+from melvor2sim.planner import Planner
 
 
 GOLD = "MelvorBase:GoldPieces"

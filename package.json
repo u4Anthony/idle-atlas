@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "check": "pre-commit run --all-files && npm run build && cd engine/melvor2sim && python3 -m unittest discover -s tests -v"
+    "check": "pre-commit run --all-files && npm run build && python3 -m unittest discover -s engine/melvor2sim/tests -v"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

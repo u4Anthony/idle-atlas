@@ -3,5 +3,5 @@
 select = ["E4", "E7", "E9", "F"]
 
 [lint.per-file-ignores]
-# Vendored fork: pyflakes (F) only.
+# The simulator fork (engine/): pyflakes (F) only.
 "engine/**" = ["E4", "E7", "E9"]

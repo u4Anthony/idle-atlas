@@ -86,12 +86,11 @@ func start_server() -> void:
 	if server_pid > 0 and OS.is_process_running(server_pid):
 		return              # still starting up
 	var py := String(config.get("python", ""))
-	var repo := String(config.get("repo", ""))
-	if py == "" or repo == "":
-		_note("config.json has no python/repo path; run install_mod.py again", true)
+	if py == "":
+		_note("config.json has no python path; run python -I -m melvor2sim.install_mod again", true)
 		return
 	DirAccess.remove_absolute(_ready_path())
-	server_pid = OS.create_process(py, ["-I", repo.path_join("sim_server.py"), "--no-browser", "--port", str(port()),
+	server_pid = OS.create_process(py, ["-I", "-m", "melvor2sim.sim_server", "--no-browser", "--port", str(port()),
 		"--exit-with", str(OS.get_process_id()), "--ready-file", _ready_path()])
 	started_at = Time.get_ticks_msec()
 	_note("started server, pid %d" % server_pid, server_pid <= 0)

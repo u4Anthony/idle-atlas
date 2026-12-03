@@ -78,7 +78,7 @@ func _combat_toggled() -> void:
 
 func _open_picker() -> void:
 	if picker == null:
-		panel.set_status("item_picker.gd is missing or has an error. Run install_mod.py again.")
+		panel.set_status("item_picker.gd is missing or has an error. Run python -I -m melvor2sim.install_mod again.")
 		return
 	if items.is_empty():
 		panel.send("/api/game/view", {"view": "produce_items", "params": {}}, _on_items_then_pick, "Listing items...")

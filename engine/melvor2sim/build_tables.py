@@ -3,18 +3,18 @@
 Reads data/raw/Data/Packages/MelvorBase.json (run unpack_melvor.py first) and
 writes data/tables/. Base values only: nothing here applies player bonuses.
 
-    python -I build_tables.py
+    python -I -m melvor2sim.build_tables
 """
 import csv
 import json
 import math
 import sys
 from collections import Counter, defaultdict
-from pathlib import Path
 
-ROOT = Path(__file__).parent
-SRC = ROOT / "data" / "raw" / "Data" / "Packages" / "MelvorBase.json"
-OUT = ROOT / "data" / "tables"
+from .paths import RAW, TABLES
+
+SRC = RAW / "Data" / "Packages" / "MelvorBase.json"
+OUT = TABLES
 NS = "MelvorBase:"
 
 # skill -> [(EntityConfig key listing the ids, object type holding the records)]

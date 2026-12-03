@@ -9,11 +9,11 @@ comes back. Every view has the same shape, with all numbers already formatted as
 import re
 import time
 
-import calculator as calc
-import combat as cmb
-import boosters as boost_mod
-import combat_gp as cgp_mod
-import planner as plan_mod
+from . import calculator as calc
+from . import combat as cmb
+from . import boosters as boost_mod
+from . import combat_gp as cgp_mod
+from . import planner as plan_mod
 
 NS = cmb.NS
 HOUR = 3_600_000

@@ -7,8 +7,8 @@ Defence and Hitpoints are set to L (or yours, if higher); everything else (bonus
 """
 from collections import defaultdict
 
-import calculator as calc
-import combat as cmb
+from . import calculator as calc
+from . import combat as cmb
 
 NS = cmb.NS
 HOUR = 3_600_000

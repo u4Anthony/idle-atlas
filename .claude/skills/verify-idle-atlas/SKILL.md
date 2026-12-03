@@ -26,7 +26,7 @@ source "$($S/launch.sh $RUN_ID)"    # exports RUN_ID URL PORT PID PGID RUN_DIR A
 
 There is no database or seed step. The app starts on the built-in **Mid-Game Act 1/2** preset when its localStorage is empty, and every journey begins with `clearStorage` + `reload` to reach that baseline. The sandbox save root is empty on purpose: the player's real Melvor saves are never read.
 
-Isolation: each run has its own port, save root, Vite cache and Chromium profile. Two runs side by side, plus a developer's `npm run dev`, have been tested together, and cleaning up a run left the others running. Do **not** point two runs at the same real save directory. The Python engine shares `engine/melvor2sim`'s on-disk cache, and the plugin only serializes engine calls within one server.
+Isolation: each run has its own port, save root, Vite cache and Chromium profile. Two runs side by side, plus a developer's `npm run dev`, have been tested together, and cleaning up a run left the others running. Do **not** point two runs at the same real save directory. The Python engine shares `engine/melvor2sim/data/` (or `$MELVOR2SIM_DATA`) as its on-disk cache, and the plugin only serializes engine calls within one server.
 
 ## Doctor
 
@@ -111,8 +111,8 @@ Cleanup SIGTERMs (then SIGKILLs) the process group `launch.sh` recorded, and onl
 The live-save path (`/api/melvor/profile`, `/plan`, `/safety`, the "Dynamic Live Engine" sidebar, the `Live Save Engine` badge) needs three things:
 
 1. a real Melvor Idle 2 `.sav` in `$SAVES_ROOT/<steamId>/saves/save_*.sav`
-2. the simulator's generated game tables in `engine/melvor2sim/data/`, built from an installed copy of the game (see `engine/melvor2sim/README.md`)
-3. a Python with `engine/melvor2sim/requirements.txt` installed, including `brotli`; set `MELVOR_PYTHON` before launch to choose it
+2. the simulator's generated game tables in `engine/melvor2sim/data/tables/` (or `$MELVOR2SIM_DATA/tables/`), built from an installed copy of the game (see `engine/melvor2sim/README.md`)
+3. a Python with the engine installed (`pip install -e engine`, which brings `brotli`); set `MELVOR_PYTHON` before launch to choose it
 
 Without them, the UI runs on built-in fallback data and labels it (`No save file found (showing local fallback calculation)`, `Fallback Modifiers`). See `features/live-save-sync.md`.
 

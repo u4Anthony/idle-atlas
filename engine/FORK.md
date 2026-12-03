@@ -1,0 +1,36 @@
+# melvor2sim fork
+
+`engine/melvor2sim/` is a fork of [jtwilli/melvor2sim](https://github.com/jtwilli/melvor2sim), kept as a plain
+directory (no submodule or subtree). The MIT licence is `melvor2sim/LICENSE`.
+
+## Upstream base
+
+Upstream commit `091ae1a0adbc5d886d73d9e517b9054e47e2879e` (2026-11-17, "Add GP planner and Combat GP tabs; cost
+sightings logs properly"), the upstream head when checked on 2026-12-02. In Idle Atlas's first snapshot every file
+matched that commit's blob except `read_save.py` and `unpack_melvor.py` (the first two local changes below), and no
+other upstream commit matched more files.
+
+## Local changes
+
+- `read_save.py`: reads save version 32 (an extra per-tab flag in the bank) as well as 31.
+- `unpack_melvor.py`: accepts a bare `.pck` pack (a file that starts with `GDPC`).
+- `calculator.py`, `planner.py`: shop orders with item costs become gated conversion steps, and route stages check
+  their GP spend against the balance.
+- `game_api.py` (`best`): removed the unused local `gold` (ruff F841). No behaviour change.
+- `tests/`: added `test_save_bank_v32.py`, `test_shop_purchase_sources.py`, and `test_plan_sources.py` (which tests
+  the app's adapter in `scripts/`, not the engine).
+- Packaging: `pyproject.toml` and `melvor2sim/__init__.py` make it the package `melvor2sim` (`pip install -e engine`;
+  this replaces `requirements.txt`). Sibling imports are package-relative and the `sys.path` inserts are gone, so the
+  scripts run as `python -I -m melvor2sim.<module>`; the README, docstrings and the in-game panel's `loader.gd` use
+  that form. `paths.DATA_DIR` (env `MELVOR2SIM_DATA`, default `melvor2sim/data/`) is the only place a data path is
+  built; every other module takes `paths.RAW`, `TABLES`, `SAVE` or `CALC`.
+- README: install and command lines for the package; its "Idle Atlas integration changes" section points here.
+
+## Pulling upstream fixes
+
+1. Diff upstream between the base commit above and its new head:
+   `git diff 091ae1a..<new> -- <files>` in a clone of upstream.
+2. Apply that diff to `engine/melvor2sim/` by hand. Keep the local changes above; for new modules, make sibling
+   imports package-relative and take data paths from `paths`.
+3. Run `python -m unittest discover -s engine/melvor2sim/tests` and the live journeys, then update the base commit
+   here.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Dynamic Melvor Idle 2 engine bridge backed by engine/melvor2sim.
+Dynamic Melvor Idle 2 engine bridge backed by melvor2sim (engine/; pip install -e engine).
 Supports:
   --cmd profile --save <path.sav>
   --cmd plan    --save <path.sav> --skill Woodcutting --target 80 --mode self_sufficient
@@ -11,18 +11,15 @@ import copy
 import csv
 import io
 import json
-import os
 import random
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-VENDOR_DIR = PROJECT_ROOT / "engine" / "melvor2sim"
-TABLES_DIR = VENDOR_DIR / "data" / "tables"
+from melvor2sim import paths
 
-sys.path.insert(0, str(VENDOR_DIR))
+TABLES_DIR = paths.TABLES
 
 
 def normalize_item_id(raw_id: str) -> str:
@@ -45,11 +42,9 @@ def extract_field(obj, *keys, default=None):
 
 def load_world(save_path: Path):
     """Decode the selected save into the local simulator cache, then load it."""
-    os.chdir(VENDOR_DIR)
     resolved = save_path.resolve()
     subprocess.run(
-        [sys.executable, "-I", str(VENDOR_DIR / "read_save.py"), "--save", str(resolved)],
-        cwd=VENDOR_DIR,
+        [sys.executable, "-I", "-m", "melvor2sim.read_save", "--save", str(resolved)],
         check=True,
         stdout=subprocess.DEVNULL,
     )
@@ -57,7 +52,7 @@ def load_world(save_path: Path):
     # Suppress any progress prints from melvor2sim during initialization
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        import sim_server  # type: ignore
+        from melvor2sim import sim_server
 
         world = sim_server.World()
     return world
@@ -154,7 +149,7 @@ def load_items_catalog(world) -> dict:
 
 def prettify_stat(stat: str) -> str:
     try:
-        import boosters  # type: ignore
+        from melvor2sim import boosters
 
         return boosters.words(stat)
     except Exception:
@@ -162,7 +157,7 @@ def prettify_stat(stat: str) -> str:
 
 
 def extract_bonuses_and_ranks(world, warnings: list):
-    import read_save  # type: ignore
+    from melvor2sim import read_save
 
     state = world.state
     objects_dir = TABLES_DIR / "objects"
@@ -304,7 +299,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
     future_chain_rows_by_key = {}
     reqs = None
     try:
-        import calculator  # type: ignore
+        from melvor2sim import calculator
 
         state = world.state
         bonuses = getattr(world, "bonuses", None)
@@ -479,8 +474,8 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
 
 def extract_idle_safety(world, actions: list) -> dict:
     """Expose save-derived combat stats and currently available dangerous activities."""
-    import calculator  # type: ignore
-    import combat as cmb  # type: ignore
+    from melvor2sim import calculator
+    from melvor2sim import combat as cmb
 
     state = world.state
     reqs = calculator.Requirements(state)
@@ -668,7 +663,7 @@ def extract_idle_safety(world, actions: list) -> dict:
 
 def cmd_safety(save_path: Path, target_id: str, food_id: str = "") -> dict:
     """Run melvor2sim's combat survival estimate for one selected enemy and food."""
-    import combat as cmb  # type: ignore
+    from melvor2sim import combat as cmb
 
     world = load_world(save_path)
     try:
@@ -1096,7 +1091,7 @@ def cmd_plan(save_path: Path, skill: str, target: int, mode: str):
     future_plan = None
     if normalized_skill.casefold() not in combat_skills and not res.get("error"):
         try:
-            import calculator  # type: ignore
+            from melvor2sim import calculator
 
             future_world = copy.copy(world)
             future_state = copy.deepcopy(state)

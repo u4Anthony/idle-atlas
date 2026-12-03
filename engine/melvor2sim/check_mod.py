@@ -1,10 +1,10 @@
 """Developer tool: compile-check the in-game panel's scripts with the game's own engine.
 
-    python -I check_mod.py
+    python -I -m melvor2sim.check_mod
 
 Copies mod/*.gd to a temporary folder, starts the game headless in the mod loader's check mode
 (it quits before the game loads), and prints which scripts compile. Needs the mod installed
-(python -I install_mod.py) and the game closed. Exit code 1 if any script fails.
+(python -I -m melvor2sim.install_mod) and the game closed. Exit code 1 if any script fails.
 """
 import json
 import shutil
@@ -14,16 +14,15 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))  # sibling modules, also under python -I
-import paths            # noqa: E402
-import install_mod      # noqa: E402
+from . import paths
+from . import install_mod
 
 
 def main():
     exe = paths.find_exe()
     mod = install_mod.user_dir() / "melvor2sim"
     if not install_mod.ours(exe.parent / "override.cfg") or not (mod / "loader.gd").exists():
-        sys.exit("The mod is not installed. Run: python -I install_mod.py")
+        sys.exit("The mod is not installed. Run: python -I -m melvor2sim.install_mod")
     # the installed loader does the checking, so it must be the current one
     shutil.copy2(ROOT / "mod" / "loader.gd", mod / "loader.gd")
     with tempfile.TemporaryDirectory() as tmp:

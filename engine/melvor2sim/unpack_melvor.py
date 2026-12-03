@@ -3,9 +3,9 @@
 The exe is opened read-only. By default only data-like files (.json, .cfg,
 .po) are written to data/raw/; use --all for everything (~490 MB).
 
-    python -I unpack_melvor.py            # extract data files
-    python -I unpack_melvor.py --list     # print the pack directory
-    python -I unpack_melvor.py --exe PATH # if the game is not found automatically
+    python -I -m melvor2sim.unpack_melvor            # extract data files
+    python -I -m melvor2sim.unpack_melvor --list     # print the pack directory
+    python -I -m melvor2sim.unpack_melvor --exe PATH # if the game is not found automatically
 
 The game is found automatically in any Steam library; see paths.py for overrides.
 """
@@ -15,8 +15,7 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling modules, also under python -I
-import paths  # noqa: E402
+from . import paths
 
 DATA_EXTS = {".json", ".cfg", ".po"}
 PACK_REL_FILEBASE = 2
@@ -86,7 +85,7 @@ def safe_target(out_dir, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--exe", help="path to Melvor2.exe (default: found in your Steam libraries)")
-    ap.add_argument("--out", default=str(Path(__file__).parent / "data" / "raw"))
+    ap.add_argument("--out", default=str(paths.RAW))
     ap.add_argument("--list", action="store_true", help="print the directory and exit")
     ap.add_argument("--all", action="store_true", help="extract every file, not just data files")
     args = ap.parse_args()

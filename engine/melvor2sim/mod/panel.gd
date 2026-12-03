@@ -81,7 +81,7 @@ func _ready() -> void:
 		sb.set_content_margin_all(14)
 		frame.add_theme_stylebox_override("panel", sb)
 		var broken := Label.new()
-		broken.text = "melvor2sim: ui.gd is missing or has an error. Run install_mod.py again."
+		broken.text = "melvor2sim: ui.gd is missing or has an error. Run python -I -m melvor2sim.install_mod again."
 		root.add_child(broken)
 		return
 	ui = ui_script.new()
@@ -143,7 +143,7 @@ func _tab_node(key: String) -> Node:
 				if not info.is_empty() and node.has_method("on_info"):
 					node.call("on_info")
 			else:
-				node = ui.wrapped("This tab's script (%s) is missing or has an error. Run install_mod.py again." % t[2], ui.BAD)
+				node = ui.wrapped("This tab's script (%s) is missing or has an error. Run python -I -m melvor2sim.install_mod again." % t[2], ui.BAD)
 				node.visible = false
 				body.add_child(node)
 				_log("%s failed to load" % t[2], true)
@@ -281,7 +281,7 @@ func _connect_server() -> void:
 	tries += 1
 	if tries > WAIT_LIMIT:
 		waiting = false
-		status.text = "The local server did not start. Reopen the panel to try again, or in the melvor2sim folder run:  python -I sim_server.py --no-browser"
+		status.text = "The local server did not start. Reopen the panel to try again, or run:  python -I -m melvor2sim.sim_server --no-browser"
 		_log("server did not become ready", true)
 		return
 	waiting = true
