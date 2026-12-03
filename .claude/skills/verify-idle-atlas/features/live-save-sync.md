@@ -26,7 +26,7 @@ Preconditions for `sync-empty` and `sync-pause`:
 - **Resume.** Click `Sync Paused`. The refresh button comes back.
 - **Proof.** Run `journeys/live-save-sync-empty.json`. Artifacts: `header-no-saves.aria.txt`, `sync-paused.png`, and `console.log` showing `[api] 200 /api/melvor/saves`.
 
-Preconditions for `sync-pick-save`, `sync-profile` and `sync-autosave` (unverified so far):
+Preconditions for `sync-pick-save`, `sync-profile` and `sync-autosave`:
 
 - Copy a real save into the sandbox: `mkdir -p "$SAVES_ROOT/0/saves" && cp <save> "$SAVES_ROOT/0/saves/save_0.sav"`. Use a copy, never the player's live file.
 - `engine/melvor2sim/data/tables/` (or `VERIFY_ENGINE_TABLES`) must exist when you run `launch.sh`, which links it into the run's own engine data dir. The tables are generated from an installed copy of the game (see `engine/melvor2sim/README.md`).
@@ -37,6 +37,6 @@ Preconditions for `sync-pick-save`, `sync-profile` and `sync-autosave` (unverifi
 
 - In the empty sandbox the pill still reads `Live Sync`: status becomes `connected` as soon as the `/api/melvor/events` stream opens, even with zero saves. The label alone doesn't prove a save is connected. Assert the save select or `Dynamic Live Engine`.
 - `/api/melvor/plan` returns 404 when there are no saves. That shows up as a console error in every Skill Leveling journey and is expected.
-- None of `engine/melvor2sim/data/`, `brotli` or a real save exists on the machine this map was written on, so the live journeys have never run. Report them as **not verified**.
+- The live journeys (a copied real save: profile, save picker, live plan, Gold Optimizer) are kept outside the repo for now, because they need a real save and the game tables. They ran and passed, in dev and prod mode, for the backend's first PR; a later PR moves them into this skill's `journeys/`. `sync-autosave` (touch the save, see `save-updated`) was checked with `curl -N` on the events stream, not by a journey.
 - The backend runs one engine call at a time. A plan request can wait behind a profile decode, so allow more than the default 10 s (`"timeoutMs"` in the journey) for live journeys.
 - Don't point `MELVOR_SAVES_ROOT` at the player's real directory for a mutating test. The app never writes saves; the engine writes its decoded copy only to the run's `$ENGINE_DATA/save/`.

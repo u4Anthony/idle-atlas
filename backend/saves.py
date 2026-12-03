@@ -31,6 +31,8 @@ class SaveList(BaseModel):
 
 def default_save_root() -> Path:
     """The game's per-user save folder: <data dir>/Games By Malcs/Melvor Idle 2/steam."""
+    from melvor2sim.paths import SAVE_SUBDIR  # imported here: melvor2sim.paths reads MELVOR2SIM_DATA on load
+
     home = Path.home()
     if sys.platform == "win32":
         data = os.environ.get("APPDATA") or home / "AppData" / "Roaming"
@@ -38,7 +40,7 @@ def default_save_root() -> Path:
         data = home / "Library" / "Application Support"
     else:
         data = os.environ.get("XDG_DATA_HOME") or home / ".local" / "share"
-    return Path(data) / "Games By Malcs" / "Melvor Idle 2" / "steam"
+    return Path(data) / SAVE_SUBDIR / "steam"
 
 
 def save_root() -> Path:
