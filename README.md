@@ -25,7 +25,7 @@ Use npm run lint for ESLint and npm run build to create the production bundle.
 
 The local Vite server watches the platform’s standard Melvor Idle 2 save directory and exposes the selected save to the app. On macOS this is under ~/Library/Application Support; on Windows it is under %APPDATA%. Set MELVOR_SAVES_ROOT to override the steam save directory, or MELVOR_PYTHON to select a Python executable.
 
-The dynamic engine reads the selected .sav file and refreshes the simulator’s generated local cache. It does not write to the game save. Full simulator calculations require the game tables described in vendor/melvor2sim/README.md.
+The dynamic engine reads the selected .sav file and refreshes the simulator’s generated local cache. It does not write to the game save. Full simulator calculations require the game tables described in engine/melvor2sim/README.md.
 
 ## Development notes
 

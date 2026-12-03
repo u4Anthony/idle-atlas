@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Dynamic Melvor Idle 2 engine bridge backed by vendor/melvor2sim.
+Dynamic Melvor Idle 2 engine bridge backed by engine/melvor2sim.
 Supports:
   --cmd profile --save <path.sav>
   --cmd plan    --save <path.sav> --skill Woodcutting --target 80 --mode self_sufficient
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-VENDOR_DIR = PROJECT_ROOT / "vendor" / "melvor2sim"
+VENDOR_DIR = PROJECT_ROOT / "engine" / "melvor2sim"
 TABLES_DIR = VENDOR_DIR / "data" / "tables"
 
 sys.path.insert(0, str(VENDOR_DIR))

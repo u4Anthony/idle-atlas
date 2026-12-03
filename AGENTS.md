@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-The React interface and current workspaces live in `src/App.jsx`; shared save-sync state is in `src/hooks/useMelvorLiveSync.js`. `vite-plugin-melvor-sync.js` provides the local save watcher and `/api/melvor` endpoints. Python adapters are in `scripts/`. The upstream simulation engine, its formulas, and Python tests are under `vendor/melvor2sim/`. Static assets live in `public/` and `src/assets/`; generated game data belongs under the vendor's ignored `data/` directory.
+The React interface and current workspaces live in `src/App.jsx`; shared save-sync state is in `src/hooks/useMelvorLiveSync.js`. `vite-plugin-melvor-sync.js` provides the local save watcher and `/api/melvor` endpoints. Python adapters are in `scripts/`. The upstream simulation engine, its formulas, and Python tests are under `engine/melvor2sim/`. Static assets live in `public/` and `src/assets/`; generated game data belongs under the vendor's ignored `data/` directory.
 
 ## Build and Development
 
@@ -10,7 +10,7 @@ The React interface and current workspaces live in `src/App.jsx`; shared save-sy
 - `npm run build` creates the production frontend in `dist/`.
 - `npm run preview` serves a built frontend locally.
 - `npm run lint` runs ESLint.
-- `cd vendor/melvor2sim && python3 -m unittest discover -s tests -v` runs the simulator's Python regression tests.
+- `cd engine/melvor2sim && python3 -m unittest discover -s tests -v` runs the simulator's Python regression tests.
 
 `npm run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build and the Python tests; run it before opening a PR. It needs `pre-commit`, plus `python3` with `brotli`, on PATH (`pip install pre-commit brotli`). Run `pre-commit install` once per clone to gate commits on the same hooks.
 
@@ -26,7 +26,7 @@ Read DESIGN.md before changing user-facing screens or recommendation presentatio
 
 ## Tests and Changes
 
-Add Python regression cases under `vendor/melvor2sim/tests/` using `unittest` and synthetic save fixtures. For UI changes, run `npm run lint` and `npm run build`; include a screenshot in the pull request when layout or interactions change. State which operating systems and save versions you checked for save-integration changes.
+Add Python regression cases under `engine/melvor2sim/tests/` using `unittest` and synthetic save fixtures. For UI changes, run `npm run lint` and `npm run build`; include a screenshot in the pull request when layout or interactions change. State which operating systems and save versions you checked for save-integration changes.
 
 ## Commits and Pull Requests
 
@@ -34,4 +34,4 @@ The root history currently has only the initial snapshot, so no commit conventio
 
 ## Local Data and Third-Party Code
 
-Keep save files, generated game data, and machine-specific paths out of commits. Configure local paths with environment variables; never put personal paths in source. Preserve `vendor/melvor2sim/LICENSE` and document project-specific changes to vendored code.
+Keep save files, generated game data, and machine-specific paths out of commits. Configure local paths with environment variables; never put personal paths in source. Preserve `engine/melvor2sim/LICENSE` and document project-specific changes to vendored code.
