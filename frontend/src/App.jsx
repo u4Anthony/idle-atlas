@@ -54,6 +54,37 @@ function keptFields(raw) {
   return Object.fromEntries(Object.entries(raw).filter(([key]) => !dropped.includes(key)));
 }
 
+// The save's own skill levels and XP, keyed by skill id, from a profile's `levels`.
+function skillsFromLevels(levels, xpTable) {
+  const skills = {};
+  Object.entries(levels).forEach(([rawKey, val]) => {
+    const matchedId = SKILL_LOOKUP[rawKey.toLowerCase()];
+    if (!matchedId) return;
+
+    if (typeof val === 'number' && !Number.isNaN(val)) {
+      const clamped = clampLevel(xpTable, val);
+      skills[matchedId] = { level: clamped, xp: levelToXp(xpTable, clamped) };
+    } else if (val && typeof val === 'object') {
+      const rawXp = typeof val.xp === 'number' && !Number.isNaN(val.xp)
+        ? Math.max(0, Math.floor(val.xp))
+        : null;
+      const rawLvl = typeof val.level === 'number' && !Number.isNaN(val.level)
+        ? clampLevel(xpTable, val.level)
+        : rawXp !== null
+        ? xpToLevel(xpTable, rawXp)
+        : null;
+
+      if (rawLvl !== null) {
+        skills[matchedId] = {
+          level: rawLvl,
+          xp: rawXp !== null ? rawXp : levelToXp(xpTable, rawLvl),
+        };
+      }
+    }
+  });
+  return skills;
+}
+
 function loadState(raw, base = EMPTY_STATE) {
   return { ...base, ...keptFields(raw) };
 }
@@ -92,6 +123,7 @@ export default function App() {
     warnings: [],
     xpTable: [],
     plannerMaxLevel: null,
+    saveSkills: {},
   });
   const [customRates, setCustomRates] = useState({});
 
@@ -123,6 +155,9 @@ export default function App() {
         warnings: incoming.warnings || [],
         xpTable: incoming.xpTable || prev.xpTable,
         plannerMaxLevel: incoming.plannerMaxLevel || prev.plannerMaxLevel,
+        saveSkills: incoming.levels
+          ? skillsFromLevels(incoming.levels, incoming.xpTable || prev.xpTable)
+          : prev.saveSkills,
       }));
     }
     const xpTable = incoming.xpTable || [];
@@ -137,36 +172,9 @@ export default function App() {
       }
 
       if (incoming.levels && typeof incoming.levels === 'object') {
-        let skillsChanged = false;
-        const nextSkills = { ...prev.skills };
-
-        Object.entries(incoming.levels).forEach(([rawKey, val]) => {
-          const matchedId = SKILL_LOOKUP[rawKey.toLowerCase()];
-          if (!matchedId) return;
-
-          if (typeof val === 'number' && !Number.isNaN(val)) {
-            const clamped = clampLevel(xpTable, val);
-            nextSkills[matchedId] = { level: clamped, xp: levelToXp(xpTable, clamped) };
-            skillsChanged = true;
-          } else if (val && typeof val === 'object') {
-            const rawXp = typeof val.xp === 'number' && !Number.isNaN(val.xp)
-              ? Math.max(0, Math.floor(val.xp))
-              : null;
-            const rawLvl = typeof val.level === 'number' && !Number.isNaN(val.level)
-              ? clampLevel(xpTable, val.level)
-              : rawXp !== null
-              ? xpToLevel(xpTable, rawXp)
-              : null;
-
-            if (rawLvl !== null) {
-              nextSkills[matchedId] = {
-                level: rawLvl,
-                xp: rawXp !== null ? rawXp : levelToXp(xpTable, rawLvl),
-              };
-              skillsChanged = true;
-            }
-          }
-        });
+        const saveSkills = skillsFromLevels(incoming.levels, xpTable);
+        const skillsChanged = Object.keys(saveSkills).length > 0;
+        const nextSkills = { ...prev.skills, ...saveSkills };
 
         if (skillsChanged) {
           next.skills = nextSkills;
@@ -497,7 +505,6 @@ export default function App() {
               {activeTab === 'leveling' && (
                 <SkillLevelingWorkspace
                   state={state}
-                  setState={setState}
                   liveCatalog={liveCatalog}
                   liveSync={liveSync}
                   liveSyncEnabled={liveSyncEnabled}

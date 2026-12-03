@@ -74,32 +74,89 @@
       "fullPage": true
     },
     {
-      "note": "edit current level writes back to the profile",
-      "fill": {
+      "note": "the level field shows the save's level, which the engine plans from",
+      "expectAttr": {
         "label": "Current Level"
       },
-      "value": "70"
+      "attr": "readonly",
+      "equals": ""
     },
     {
-      "expectText": {
-        "css": "main select option:checked"
+      "expectHidden": {
+        "text": "Plans use your save",
+        "exact": false
+      }
+    },
+    {
+      "note": "a what-if level in Profile & Bank does not change the plan; the tab says so",
+      "click": {
+        "role": "button",
+        "name": "Profile & Bank"
+      }
+    },
+    {
+      "fill": {
+        "css": "main div:has(> span:text-is(\"Woodcutting\")) input"
       },
-      "contains": "(Lv 70)"
+      "value": "1"
     },
     {
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
         "path": "skills.Woodcutting.level",
-        "equals": 70
+        "equals": 1
       }
     },
     {
-      "note": "the edited level's XP comes from the engine's XP table (level 70 starts at 737,627 XP)",
-      "expectText": {
-        "text": "737,627 XP",
+      "click": {
+        "role": "button",
+        "name": "Skill Leveling"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Plans use your save",
+        "exact": false
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "What-if levels don’t change engine plans.",
+        "exact": false
+      }
+    },
+    {
+      "note": "the chips offered are valid for the save's level: no planner range error",
+      "expectHidden": {
+        "text": "Target level must be between",
+        "exact": false
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live planner error"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "99 (EA Cap)"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Live Save Engine",
         "exact": true
-      },
-      "contains": "737,627"
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live planner error"
+      }
+    },
+    {
+      "screenshot": "whatif-note",
+      "fullPage": true
     },
     {
       "note": "pausing sync keeps the last plan, labelled as such",

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Layers, Zap, Package, Loader2, RefreshCw, PauseCircle, AlertTriangle } from 'lucide-react';
-import { clampLevel, levelToXp, maxLevel } from '../xpTable';
+import { maxLevel } from '../xpTable';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 import PetKpi from '../ui/PetKpi.jsx';
 import { SKILLS } from '../data/defaults';
@@ -15,7 +15,6 @@ import KpiCard from '../ui/KpiCard.jsx';
 // the tab says so; it never shows an estimate of its own.
 function SkillLevelingWorkspace({
   state,
-  setState,
   liveCatalog,
   liveSync,
   liveSyncEnabled,
@@ -31,10 +30,16 @@ function SkillLevelingWorkspace({
   // The highest target the engine's planner accepts (the profile's plannerMaxLevel); the XP table goes further.
   const plannerMax = liveCatalog?.plannerMaxLevel || maxLevel(xpTable);
 
+  // The engine plans from the save's level, so this tab shows it. Profile & Bank's what-if edit only
+  // differs from it in `state.skills`.
+  const saveSkills = liveCatalog?.saveSkills;
+  const levelOf = (id) => saveSkills?.[id]?.level || state.skills[id]?.level || 1;
   const currentSkill = useMemo(
-    () => state.skills[selectedSkill] || { level: 1, xp: 0 },
-    [state.skills, selectedSkill]
+    () => saveSkills?.[selectedSkill] || state.skills[selectedSkill] || { level: 1, xp: 0 },
+    [saveSkills, state.skills, selectedSkill]
   );
+  const whatIfLevel = state.skills[selectedSkill]?.level || 1;
+  const minTarget = Math.min(currentSkill.level + 1, plannerMax);
   const {
     selectedSaveId,
     lastSyncedAt,
@@ -112,17 +117,6 @@ function SkillLevelingWorkspace({
     ? 'error'
     : 'loading';
 
-  const updateCurrentLevel = (lvl) => {
-    const clamped = clampLevel(xpTable, lvl);
-    setState((prev) => ({
-      ...prev,
-      skills: {
-        ...prev.skills,
-        [selectedSkill]: { level: clamped, xp: levelToXp(xpTable, clamped) },
-      },
-    }));
-  };
-
   const activePlan = planState === 'plan' ? livePlan.availablePlan : null;
   const futurePlan = planState === 'plan' ? livePlan.futurePlan : null;
   const stages = activePlan?.stages || [];
@@ -188,7 +182,7 @@ function SkillLevelingWorkspace({
           >
             {SKILLS.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.id} (Lv {state.skills[s.id]?.level || 1})
+                {s.id} (Lv {levelOf(s.id)})
               </option>
             ))}
           </select>
@@ -198,11 +192,9 @@ function SkillLevelingWorkspace({
           <label className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Current Level</label>
           <input
             type="number"
-            min={1}
-            max={maxLevel(xpTable) - 1}
             value={currentSkill.level}
-            onChange={(e) => updateCurrentLevel(e.target.value)}
-            className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
+            readOnly
+            className="w-full bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none"
           />
           <div className="text-[11px] text-slate-500 mt-1">{fmtExact(currentSkill.xp)} XP</div>
         </div>
@@ -212,10 +204,10 @@ function SkillLevelingWorkspace({
           <div className="flex items-center gap-2 flex-wrap">
             <input
               type="number"
-              min={2}
+              min={minTarget}
               max={plannerMax}
               value={targetLevel}
-              onChange={(e) => setTargetLevel(Math.max(2, Math.min(plannerMax, Number(e.target.value) || 2)))}
+              onChange={(e) => setTargetLevel(Math.max(minTarget, Math.min(plannerMax, Number(e.target.value) || minTarget)))}
               className="w-24 bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
             />
             {[
@@ -225,7 +217,7 @@ function SkillLevelingWorkspace({
               { lvl: 92, label: '92 (50%)' },
               { lvl: 99, label: '99 (EA Cap)' },
               { lvl: 120, label: '120' },
-            ].filter((chip) => chip.lvl <= plannerMax).map((chip) => (
+            ].filter((chip) => chip.lvl >= minTarget && chip.lvl <= plannerMax).map((chip) => (
               <button
                 key={chip.lvl}
                 onClick={() => setTargetLevel(chip.lvl)}
@@ -240,6 +232,12 @@ function SkillLevelingWorkspace({
             ))}
           </div>
         </div>
+
+        {whatIfLevel !== currentSkill.level && (
+          <p className="md:col-span-4 text-xs text-slate-400">
+            Plans use your save’s level ({currentSkill.level}). What-if levels don’t change engine plans.
+          </p>
+        )}
       </div>
 
       {/* Live Per-Skill Character Modifiers from Save */}
