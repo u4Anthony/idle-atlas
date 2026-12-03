@@ -212,18 +212,54 @@ class ErrorTests(unittest.TestCase):
 
 
 class FrontendTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.dist = self.tmp / "dist"
+        (self.dist / "assets").mkdir(parents=True)
+        (self.dist / "index.html").write_text("<div id=root></div>")
+        (self.dist / "assets" / "app.js").write_text("console.log(1)")
+        (self.tmp / "secret.txt").write_text("outside dist")
+
+    def client(self, dist):
+        return TestClient(create_app(self.tmp / "saves", dist=dist))
+
     def test_serves_dist_with_spa_fallback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            dist = Path(tmp) / "dist"
-            (dist / "assets").mkdir(parents=True)
-            (dist / "index.html").write_text("<div id=root></div>")
-            (dist / "assets" / "app.js").write_text("console.log(1)")
-            with TestClient(create_app(Path(tmp) / "saves", dist=dist)) as client:
-                self.assertEqual(client.get("/").text, "<div id=root></div>")
-                self.assertEqual(client.get("/assets/app.js").text, "console.log(1)")
-                self.assertEqual(client.get("/some/route").text, "<div id=root></div>")
-                self.assertEqual(client.get("/../../etc/passwd").text, "<div id=root></div>")
-                self.assertEqual(client.get("/api/melvor/nope").status_code, 404)
+        with self.client(self.dist) as client:
+            self.assertEqual(client.get("/").text, "<div id=root></div>")
+            self.assertEqual(client.get("/assets/app.js").text, "console.log(1)")
+            self.assertEqual(client.get("/some/route").text, "<div id=root></div>")
+
+    def test_does_not_serve_files_outside_dist(self):
+        with self.client(self.dist) as client:
+            res = client.get("/%2e%2e/secret.txt")  # percent-encoded, so the client sends it as is
+            self.assertEqual(res.status_code, 404)
+            self.assertNotIn("outside dist", res.text)
+            self.assertEqual(client.get("/%2e%2e/%2e%2e/etc/passwd").text, "<div id=root></div>")
+
+    def test_missing_asset_is_404_not_index(self):
+        with self.client(self.dist) as client:
+            res = client.get("/assets/nope.js")
+            self.assertEqual(res.status_code, 404)
+            self.assertNotIn("root", res.text)
+
+    def test_index_is_revalidated_and_head_works(self):
+        with self.client(self.dist) as client:
+            for url in ("/", "/index.html", "/some/route"):
+                self.assertEqual(client.get(url).headers["cache-control"], "no-cache", url)
+            self.assertNotIn("cache-control", client.get("/assets/app.js").headers)
+            res = client.head("/")
+            self.assertEqual((res.status_code, res.text), (200, ""))
+            self.assertEqual(client.head("/assets/app.js").status_code, 200)
+
+    def test_unknown_api_path_is_json_404_with_or_without_dist(self):
+        for dist in (self.dist, None):
+            with self.client(dist) as client:
+                for url in ("/api", "/api/", "/api/melvor/nope"):
+                    for res in (client.get(url), client.head(url)):
+                        self.assertEqual(res.status_code, 404, (dist, url))
+                    self.assertEqual(client.get(url).json(), {"ok": False, "error": "Not found"}, (dist, url))
 
 
 if __name__ == "__main__":

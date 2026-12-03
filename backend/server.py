@@ -191,16 +191,23 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
             headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
         )
 
+    @app.api_route("/api", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/api/{rest:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def no_such_api(rest: str = ""):
+        raise HTTPException(404, "Not found")
+
     if dist is not None and (dist / "index.html").is_file():
         dist = dist.resolve()
 
-        @app.get("/{path:path}", include_in_schema=False)
+        @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         def frontend(path: str):
-            if path.startswith("api/"):
-                return _json({"ok": False, "error": "Not found"}, 404)
+            index = dist / "index.html"
             file = (dist / path).resolve()
-            if path and file.is_file() and file.is_relative_to(dist):
-                return FileResponse(file)
-            return FileResponse(dist / "index.html")  # client-side routes
+            if not (path and file.is_file() and file.is_relative_to(dist)):
+                if Path(path).suffix:  # a missing asset, not a client-side route
+                    return Response("Not found", status_code=404, media_type="text/plain")
+                file = index  # a client-side route
+            # no-cache: a browser revalidates index.html, so it sees a new build's asset names at once.
+            return FileResponse(file, headers={"Cache-Control": "no-cache"} if file == index else None)
 
     return app
