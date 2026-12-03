@@ -652,6 +652,8 @@ Generated (git-ignored): `data/raw/`, `data/tables/`, `data/save/`, `data/calc/`
 
 `calculator.py` and `planner.py` include a local extension used by the parent app: unlimited GP shop orders with item costs are modeled as gated conversion steps, and route stages check their GP spend against the available balance. Preserve this extension when updating the vendored simulator.
 
+`game_api.py` (`best`): removed the unused local `gold`, which ruff's F841 check flagged. No behavior change.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

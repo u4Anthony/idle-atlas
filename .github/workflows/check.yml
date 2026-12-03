@@ -1,0 +1,25 @@
+name: check
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install brotli==1.2.1 pre-commit==4.7.0
+      - run: npm ci
+      - run: npm run check

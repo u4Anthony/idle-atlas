@@ -26,3 +26,6 @@ dist-ssr
 # Verification runs and evidence (.claude/skills/verify-idle-atlas)
 .verify/
 .claude/settings.local.json
+
+# Python
+__pycache__/

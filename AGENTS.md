@@ -10,7 +10,9 @@ The React interface and current workspaces live in `src/App.jsx`; shared save-sy
 - `npm run build` creates the production frontend in `dist/`.
 - `npm run preview` serves a built frontend locally.
 - `npm run lint` runs ESLint.
-- `cd vendor/melvor2sim && python -m unittest discover -s tests -v` runs the simulator's Python regression tests.
+- `cd vendor/melvor2sim && python3 -m unittest discover -s tests -v` runs the simulator's Python regression tests.
+
+`npm run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build and the Python tests; run it before opening a PR. It needs `pre-commit`, plus `python3` with `brotli`, on PATH (`pip install pre-commit brotli`). Run `pre-commit install` once per clone to gate commits on the same hooks.
 
 The root package has no frontend test script. The Python bridge requires the simulator's generated game tables and a compatible Python installation.
 
