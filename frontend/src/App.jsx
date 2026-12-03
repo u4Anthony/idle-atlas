@@ -49,11 +49,14 @@ const EMPTY_STATE = {
 // they are dropped and `base` keeps its own. Its GP edit, keep list and custom actions are kept.
 const PRESET_SEEDED = ['presetKey', 'skills', 'bank', 'masteryRank', 'modifiers', 'thugChestKey'];
 
-function loadState(raw, base = EMPTY_STATE) {
-  const kept = 'presetKey' in raw
+function keptFields(raw) {
+  return 'presetKey' in raw
     ? Object.fromEntries(Object.entries(raw).filter(([key]) => !PRESET_SEEDED.includes(key)))
     : raw;
-  return { ...base, ...kept };
+}
+
+function loadState(raw, base = EMPTY_STATE) {
+  return { ...base, ...keptFields(raw) };
 }
 
 
@@ -224,6 +227,10 @@ export default function App() {
       const parsed = JSON.parse(jsonInput);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         showToast('Invalid JSON: expected an object.', 'error');
+        return;
+      }
+      if (!Object.keys(keptFields(parsed)).some((key) => key in EMPTY_STATE)) {
+        showToast('Nothing to import: no Idle Atlas settings (keepList, customActions, gp, …) in this JSON.', 'error');
         return;
       }
       setState((prev) => loadState(parsed, prev));
@@ -497,6 +504,7 @@ export default function App() {
                   allActions={allActions}
                   items={activeItems}
                   showToast={showToast}
+                  liveSyncEnabled={liveSyncEnabled}
                 />
               )}
             </>
@@ -504,7 +512,6 @@ export default function App() {
         </main>
       </div>
 
-                  liveSyncEnabled={liveSyncEnabled}
       {/* Toast Notification */}
       {toast && (
         <div
