@@ -33,6 +33,12 @@
       }
     },
     {
+      "note": "the fix names the header's save picker",
+      "expectVisible": {
+        "text": "pick another save in the header"
+      }
+    },
+    {
       "expectAttr": {
         "role": "button",
         "name": "ROI & Combat"

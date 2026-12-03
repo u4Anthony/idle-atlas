@@ -234,15 +234,14 @@ export default function App() {
     }
   };
 
-  // needsSave: the tab renders numbers from the save (levels, bank, actions, unlocks), so it waits for `ready`.
+  // Every tab renders numbers from the save (levels, bank, actions, unlocks), so all of them wait for `ready`.
   const navItems = [
-    { id: 'leveling', label: 'Skill Leveling', icon: TrendingUp, needsSave: true },
-    { id: 'gold', label: 'Gold Optimizer', icon: Coins, needsSave: true },
-    { id: 'afk', label: 'Offline / AFK', icon: Clock, needsSave: true },
-    { id: 'roi', label: 'ROI & Combat', icon: Shield, needsSave: true },
-    { id: 'profile', label: 'Profile & Bank', icon: Database, needsSave: true },
+    { id: 'leveling', label: 'Skill Leveling', icon: TrendingUp },
+    { id: 'gold', label: 'Gold Optimizer', icon: Coins },
+    { id: 'afk', label: 'Offline / AFK', icon: Clock },
+    { id: 'roi', label: 'ROI & Combat', icon: Shield },
+    { id: 'profile', label: 'Profile & Bank', icon: Database },
   ];
-  const activeNav = navItems.find((item) => item.id === activeTab);
 
   const syncState = liveSync.saveStatus.state;
   const syncTooltip = !ready
@@ -391,7 +390,7 @@ export default function App() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
-              const locked = item.needsSave && !ready;
+              const locked = !ready;
               return (
                 <button
                   key={item.id}
@@ -458,8 +457,8 @@ export default function App() {
 
         {/* Active Workspace */}
         <main className="flex-1 p-4 sm:p-6 overflow-x-hidden">
-          {activeNav?.needsSave && !ready ? (
-            <NoSaveScreen saveStatus={liveSync.saveStatus} onRetry={liveSync.retry} />
+          {!ready ? (
+            <NoSaveScreen saveStatus={liveSync.saveStatus} onRetry={liveSync.retry} syncPaused={!liveSyncEnabled} />
           ) : (
             <>
               {activeTab === 'leveling' && (

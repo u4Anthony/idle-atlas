@@ -99,7 +99,7 @@ Stable handles in this app:
 - Navigation buttons: `Skill Leveling`, `Gold Optimizer`, `Offline / AFK`, `ROI & Combat`, `Profile & Bank`
 - Navigation buttons carry `aria-disabled="true"` until the save is ready, with the visible note `Needs a save: these tabs open once a save loads.` Playwright won't click an `aria-disabled` button, so assert the attribute instead.
 - Each tab's `h2`: `Skill Leveling Optimizer` (its name gains ` Live Save Engine` with the engine's plan, so match it with `"exact": false`), `Gold-Making Optimizer`, `Offline / AFK Session Planner`, `Upgrade ROI, Unlocks & Combat Tools`, `Character Profile, Bank & Data Editor`
-- No-save screen `h2`s: `No Melvor Idle 2 save found`, `Game tables not built yet`, `Could not read this save`, `Idle Atlas backend not reachable`; its button `Retry`
+- No-save screen `h2`s: `No Melvor Idle 2 save found`, `Game tables not built yet`, `Could not read this save`, `Could not load the save`, `Idle Atlas backend not reachable`, `Unexpected save status`; its button `Retry`. Before the first answer: `Looking for your save…`
 - Ready: the sidebar heading `Dynamic Live Engine` appears once the save's profile has loaded. Wait for it before asserting save data.
 - Header: `Save / Load JSON`; sync button `Live Sync` (ready) / `No Save Loaded` / `Connecting` / `Sync Paused`; `Force refresh save file now`; the save select (`header select:not([title])`); when ready, `Total: <level>` and a GP total such as `250.0k GP`
 - Keep-list buttons, named `Protect <Item> from liquidation` or `Remove <Item> protection`, with `aria-pressed`

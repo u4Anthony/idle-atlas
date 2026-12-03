@@ -1,14 +1,26 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 
-// `saveStatus.state` is the one value the app switches on:
+// `saveStatus.state` is the one value the app switches on (NoSaveScreen maps each one to a screen):
 //   'checking'           before the first answer
 //   'no_saves_found' | 'engine_data_missing' | 'decode_failed'
 //                        from GET /api/melvor/status, with its detail (see backend/server.py)
+//   'load_failed'        the backend answered with an error, for example /profile after a ready status
+//                        ({ error, save? })
 //   'unreachable'        the backend did not answer ({ error })
 //   'ready'              status said ready and that save's profile has been applied ({ save })
+
+// No answer, or one that isn't JSON (a proxy's error page): the backend is not reachable.
+class Unreachable extends Error {}
+
 async function getJson(url) {
-  const res = await fetch(url);
-  const data = await res.json();
+  let res;
+  let data;
+  try {
+    res = await fetch(url);
+    data = await res.json();
+  } catch (err) {
+    throw new Unreachable(err.message);
+  }
   if (!res.ok || data.ok === false) throw new Error(data.error || `${url} answered ${res.status}`);
   return data;
 }
@@ -30,6 +42,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   // /saves (for the picker), /status, then, when ready, /profile, which the status check already cached.
   const refresh = useCallback(
     async ({ force = false } = {}) => {
+      let save;
       try {
         const list = await getJson('/api/melvor/saves');
         setSaves(list.saves || []);
@@ -39,6 +52,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
           setSaveStatus(status);
           return;
         }
+        save = status.save;
         const params = new URLSearchParams({ id: status.save.id });
         if (force) params.set('force', '1');
         const profile = await getJson(`/api/melvor/profile?${params.toString()}`);
@@ -48,7 +62,11 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
         select(status.save.id);
         setSaveStatus(status);
       } catch (err) {
-        setSaveStatus({ state: 'unreachable', error: err.message });
+        setSaveStatus(
+          err instanceof Unreachable
+            ? { state: 'unreachable', error: err.message }
+            : { state: 'load_failed', error: err.message, save }
+        );
       }
     },
     [onProfileUpdate, select]

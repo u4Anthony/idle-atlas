@@ -1,6 +1,8 @@
-import { AlertTriangle, FolderSearch, Loader2, RefreshCw, Table2, WifiOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, FolderSearch, HelpCircle, Loader2, RefreshCw, Table2, WifiOff } from 'lucide-react';
 
-// What each non-ready save status means and how to fix it. `saveStatus` comes from useMelvorLiveSync.
+// The one place that maps a non-ready save status to what the page shows. `saveStatus` comes from
+// useMelvorLiveSync. `checking` is a spinner; any state not listed here gets UNKNOWN, with Retry.
 const COPY = {
   no_saves_found: {
     icon: FolderSearch,
@@ -10,8 +12,8 @@ const COPY = {
     path: (s) => s.saveRoot,
     fix: (
       <>
-        Play the game once so it writes a save, or point <code>MELVOR_SAVES_ROOT</code> at the folder that holds
-        your <code>&lt;steamId&gt;/saves/save_*.sav</code> files, then restart the backend.
+        Play the game once so it writes a save, then Retry. Or point <code>MELVOR_SAVES_ROOT</code> at the folder
+        that holds your <code>&lt;steamId&gt;/saves/save_*.sav</code> files and restart the backend.
       </>
     ),
   },
@@ -37,16 +39,25 @@ const COPY = {
   decode_failed: {
     icon: AlertTriangle,
     heading: 'Could not read this save',
-    body: 'The newest save was found, but decoding it failed. The game may still be writing it, or the save format may have changed.',
+    body: 'This save was found, but decoding it failed. The game may still be writing it, or the save format may have changed.',
     pathLabel: 'Save',
     path: (s) => s.save?.fullPath,
     error: (s) => s.error,
     fix: (
       <>
-        Retry after the game finishes saving. If it keeps failing, update Idle Atlas, or pick another save with{' '}
-        <code>MELVOR_SAVES_ROOT</code>.
+        Retry after the game finishes saving. If it keeps failing, update Idle Atlas, or pick another save in the
+        header.
       </>
     ),
+  },
+  load_failed: {
+    icon: AlertTriangle,
+    heading: 'Could not load the save',
+    body: 'The backend answered, but loading the save failed.',
+    pathLabel: 'Save',
+    path: (s) => s.save?.fullPath,
+    error: (s) => s.error,
+    fix: 'Retry. If it keeps failing, pick another save in the header, or update Idle Atlas.',
   },
   unreachable: {
     icon: WifiOff,
@@ -62,17 +73,57 @@ const COPY = {
   },
 };
 
-function NoSaveScreen({ saveStatus, onRetry }) {
-  const copy = COPY[saveStatus.state];
+const UNKNOWN = {
+  icon: HelpCircle,
+  heading: 'Unexpected save status',
+  body: 'The backend answered with a save status this page does not know.',
+  error: (s) => s.error || `state: ${JSON.stringify(s.state)}`,
+  fix: 'Retry. If it keeps happening, the page and the backend may be from different versions: restart both.',
+};
 
-  if (!copy) {
-    return (
-      <div role="status" className="flex items-center gap-2 text-sm text-slate-400 p-6">
-        <Loader2 size={16} className="animate-spin" /> Looking for your save…
+// After this long without an answer, the spinner offers Retry.
+const SLOW_CHECK_MS = 8000;
+
+function RetryButton({ onRetry }) {
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950"
+    >
+      <RefreshCw size={14} aria-hidden="true" /> Retry
+    </button>
+  );
+}
+
+function Checking({ onRetry, syncPaused }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_CHECK_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="p-6 space-y-3 text-sm">
+      <div role="status" className="flex items-center gap-2 text-slate-400">
+        <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Looking for your save…
       </div>
-    );
-  }
+      {(slow || syncPaused) && (
+        <div className="flex flex-wrap items-center gap-3">
+          <RetryButton onRetry={onRetry} />
+          <span className="text-xs text-slate-400">
+            {syncPaused ? 'Sync is paused, so no check is running.' : 'This is taking longer than usual.'}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
+function NoSaveScreen({ saveStatus, onRetry, syncPaused = false }) {
+  if (saveStatus.state === 'checking') return <Checking onRetry={onRetry} syncPaused={syncPaused} />;
+
+  const copy = COPY[saveStatus.state] || UNKNOWN;
   const Icon = copy.icon;
   const path = copy.path?.(saveStatus);
   const error = copy.error?.(saveStatus);
@@ -119,13 +170,7 @@ function NoSaveScreen({ saveStatus, onRetry }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
-        <button
-          type="button"
-          onClick={onRetry}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950"
-        >
-          <RefreshCw size={14} aria-hidden="true" /> Retry
-        </button>
+        <RetryButton onRetry={onRetry} />
         <span className="text-xs text-slate-400">
           Your keep list, custom actions and JSON backup are kept and come back once a save loads.
         </span>
