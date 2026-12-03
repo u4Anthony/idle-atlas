@@ -7,13 +7,13 @@ The React interface and current workspaces live in `src/App.jsx`; shared save-sy
 ## Build and Development
 
 - `pip install -e ./engine -e "./backend[test]"` (in a virtualenv) installs the simulator package, `brotli`, and the backend with FastAPI, uvicorn and its test client. The backend and the Python tests fail until it is installed.
-- `npm run dev` starts the backend (`python -m backend --port 8787`) and the Vite dev app, which proxies `/api` to `$IDLE_ATLAS_API_URL` (default `http://127.0.0.1:8787`).
-- `npm run build` creates the production frontend in `dist/`. `python -m backend --port PORT` (or `IDLE_ATLAS_PORT`) then serves it and the API from one process; `IDLE_ATLAS_DIST` points it at another build folder.
-- `npm run preview` serves a built frontend through Vite, with the same `/api` proxy.
+- `npm run dev` starts the backend (`python -m backend`) and the Vite dev app, which proxies `/api` to it. Both use `IDLE_ATLAS_PORT`.
+- `npm run build` creates the production frontend in `dist/`. `python -m backend` then serves it and the API from one process.
+- `npm run preview` serves a built frontend through Vite, proxying `/api` to `IDLE_ATLAS_PORT` when it is set.
 - `npm run lint` runs ESLint.
 - `python -m unittest discover -s engine/melvor2sim/tests -v` and `python -m unittest discover -s backend/tests -v` run the Python tests.
 
-The backend reads `MELVOR_SAVES_ROOT` (default: the game's save folder) and the engine reads `MELVOR2SIM_DATA` (default: the engine's `data/`).
+The backend's settings (`IDLE_ATLAS_PORT`, `MELVOR_SAVES_ROOT`, `MELVOR2SIM_DATA`, `--dist`) are documented once, in [README.md](README.md#backend-settings).
 
 `npm run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build and the Python tests; run it before opening a PR. It needs `pre-commit`, plus a `python` with the engine and backend installed, on PATH (`pip install pre-commit -e ./engine -e "./backend[test]"`). Run `pre-commit install` once per clone to gate commits on the same hooks.
 

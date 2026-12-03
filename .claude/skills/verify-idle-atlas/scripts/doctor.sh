@@ -14,10 +14,14 @@ source "$ENV_FILE"
 fail=0
 ok()  { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fail=1; }
-env_has() { grep -qaxF "$2" <(tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null); }
+proc() { # a /proc file of pid $1, NULs as $3 (empty when the pid is gone)
+  [[ -n "$1" && -r "/proc/$1/$2" ]] && tr '\0' "$3" < "/proc/$1/$2" 2>/dev/null
+  return 0
+}
+env_has() { grep -qaxF "$2" <(proc "$1" environ '\n'); }
 
 ok "mode $VERIFY_MODE"
-cmd="$(tr '\0' ' ' < "/proc/$API_PID/cmdline" 2>/dev/null || true)"
+cmd="$(proc "$API_PID" cmdline ' ')"
 if [[ "$cmd" == *"-m backend --host 127.0.0.1 --port $API_PORT"* ]]; then
   ok "backend pid $API_PID (pgid) is ours on port $API_PORT"
 else
@@ -31,9 +35,9 @@ else
 fi
 
 if [[ "$VERIFY_MODE" == dev ]]; then
-  cmd="$(tr '\0' ' ' < "/proc/$WEB_PID/cmdline" 2>/dev/null || true)"
+  cmd="$(proc "$WEB_PID" cmdline ' ')"
   if [[ "$cmd" == *vite*"--port $PORT"* ]]; then ok "vite pid $WEB_PID (pgid) is ours on port $PORT"; else bad "vite pid $WEB_PID is not running or not ours: '$cmd'"; fi
-  if env_has "$WEB_PID" "IDLE_ATLAS_API_URL=$API_URL"; then ok "vite proxies /api to $API_URL"; else bad "vite does not proxy to this run's backend"; fi
+  if env_has "$WEB_PID" "IDLE_ATLAS_PORT=$API_PORT"; then ok "vite proxies /api to $API_URL"; else bad "vite does not proxy to this run's backend"; fi
 fi
 
 if curl -fsS "$URL/" 2>/dev/null | grep -q '<title>'; then ok "page shell served at $URL"; else bad "no page at $URL"; fi

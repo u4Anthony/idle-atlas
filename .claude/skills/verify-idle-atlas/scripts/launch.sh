@@ -75,14 +75,14 @@ fi
 # setsid: each server gets its own process group, so cleanup kills exactly what this run started.
 # The pid is written from inside the new session (setsid may fork, so $! can be the wrapper);
 # `exec` makes that pid the server itself and the leader of its process group.
-MELVOR_SAVES_ROOT="$RUN_DIR/saves" MELVOR2SIM_DATA="$RUN_DIR/engine-data" IDLE_ATLAS_DIST="$DIST" setsid sh -c '
+MELVOR_SAVES_ROOT="$RUN_DIR/saves" MELVOR2SIM_DATA="$RUN_DIR/engine-data" setsid sh -c '
   echo $$ > "$0/api.pid"
-  exec "$1" -m backend --host 127.0.0.1 --port "$2"
-' "$RUN_DIR" "$PY" "$API_PORT" >"$RUN_DIR/api.log" 2>&1 < /dev/null &
+  exec "$1" -m backend --host 127.0.0.1 --port "$2" --dist "$3"
+' "$RUN_DIR" "$PY" "$API_PORT" "$DIST" >"$RUN_DIR/api.log" 2>&1 < /dev/null &
 
 if [[ "$MODE" == dev ]]; then
   # Own config + cache dir + --bypass-lock: runs coexist with each other and with `npm run dev`.
-  IDLE_ATLAS_API_URL="$API_URL" VERIFY_VITE_CACHE_DIR="$RUN_DIR/vite-cache" setsid sh -c '
+  IDLE_ATLAS_PORT="$API_PORT" VERIFY_VITE_CACHE_DIR="$RUN_DIR/vite-cache" setsid sh -c '
     echo $$ > "$0/web.pid"
     exec "$1/node_modules/.bin/vite" --config "$2" --bypass-lock \
       --host 127.0.0.1 --port "$3" --strictPort --clearScreen false
