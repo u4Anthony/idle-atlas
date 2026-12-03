@@ -90,9 +90,11 @@ def pick(saves: list[SaveMeta], save_id: str | None) -> SaveMeta | None:
 
 
 async def watch(root: Path, on_change):
-    """Poll the save root. When a known save's mtime changes, call `await on_change(save)` after a short
-    debounce. A newer change cancels a call still waiting out its debounce, not one already running."""
+    """Poll the save root. The first scan only records what is there. After it, when a save appears or its
+    mtime changes, call `await on_change(save)` after a short debounce. A newer change cancels a call still
+    waiting out its debounce, not one already running."""
     seen: dict[str, float] = {}
+    first_scan = True
     waiting: asyncio.Task | None = None
     tasks: set[asyncio.Task] = set()  # strong references until each task finishes
 
@@ -106,13 +108,14 @@ async def watch(root: Path, on_change):
         while True:
             for save in await asyncio.to_thread(discover, root):
                 prev = seen.get(save.id)
-                if prev is not None and prev != save.mtimeMs:
+                if not first_scan and prev != save.mtimeMs:
                     if waiting:
                         waiting.cancel()
                     waiting = asyncio.create_task(later(save))
                     tasks.add(waiting)
                     waiting.add_done_callback(tasks.discard)
                 seen[save.id] = save.mtimeMs
+            first_scan = False
             await asyncio.sleep(POLL_SECONDS)
     finally:
         for task in tasks:

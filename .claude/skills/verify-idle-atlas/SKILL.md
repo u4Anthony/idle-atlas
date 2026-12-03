@@ -25,7 +25,7 @@ Each journey names the sandbox it needs in its `sandbox` field, and `drive.mjs` 
 | Journey | `sandbox` | Launch with |
 |---|---|---|
 | `shell-navigation`, `profile-keep-list`, `skill-leveling`, `gold-optimizer` | (default) save fixture + tables | `VERIFY_SAVE_FIXTURE`, tables |
-| `no-save-screen` | `{"save":"none"}` | `VERIFY_SAVE=none`, plus `VERIFY_SAVE_FIXTURE` and tables so its Retry can reach ready |
+| `no-save-screen` | `{"save":"none"}` | `VERIFY_SAVE=none`, plus `VERIFY_SAVE_FIXTURE` and tables so its added save can reach ready |
 | `engine-data-missing` | `{"save":"fixture","tables":false}` | `VERIFY_SAVE_FIXTURE`, `VERIFY_ENGINE_TABLES=<an empty dir>` |
 | `decode-failed` | `{"save":"corrupt"}` | `VERIFY_SAVE=corrupt` (launch writes a file that is not a save), tables |
 

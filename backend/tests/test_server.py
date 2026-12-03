@@ -1,4 +1,5 @@
 """The API's save discovery and error bodies, on synthetic save roots (no real save, no game tables)."""
+import asyncio
 import os
 import re
 import tempfile
@@ -13,7 +14,7 @@ from unittest import mock
 import uvicorn
 from fastapi.testclient import TestClient
 
-from backend import adapter
+from backend import adapter, saves
 from backend.saves import SaveMeta
 from backend.server import Engine, create_app
 
@@ -113,6 +114,29 @@ class EventsTests(unittest.TestCase):
                 f'data: {{"status":"watching","steamRoot":"{tmp}"}}\n',
                 "\n",
             ])
+
+
+class WatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_save_added_after_the_first_scan_is_one_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "1" / "saves").mkdir(parents=True)
+            (root / "1" / "saves" / "save_old.sav").write_bytes(b"x")  # there at the first scan: no event
+            changes = []
+
+            async def on_change(save):
+                changes.append(save.id)
+
+            with mock.patch.object(saves, "POLL_SECONDS", 0.02), mock.patch.object(saves, "DEBOUNCE_SECONDS", 0.02):
+                watcher = asyncio.create_task(saves.watch(root, on_change))
+                try:
+                    await asyncio.sleep(0.1)
+                    self.assertEqual(changes, [])
+                    (root / "1" / "saves" / "save_new.sav").write_bytes(b"y")
+                    await asyncio.sleep(0.3)
+                finally:
+                    watcher.cancel()
+            self.assertEqual(changes, ["1/save_new.sav"])
 
 
 def fake_save(path: Path, mtime_ms: float) -> SaveMeta:

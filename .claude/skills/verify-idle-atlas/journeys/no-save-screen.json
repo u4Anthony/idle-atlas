@@ -139,14 +139,21 @@
       }
     },
     {
-      "note": "the game writes its first save",
-      "addSave": true
-    },
-    {
+      "note": "Retry with no save yet: the screen stays",
       "click": {
         "role": "button",
         "name": "Retry"
       }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "No Melvor Idle 2 save found"
+      }
+    },
+    {
+      "note": "the game writes its first save: the watcher sees it, no click needed",
+      "addSave": true
     },
     {
       "note": "the save has loaded: status ready",

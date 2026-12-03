@@ -20,7 +20,7 @@ Idle Atlas watches the Melvor Idle 2 save directory, decodes the newest (or chos
 Preconditions: launch with `VERIFY_SAVE_FIXTURE` (a save outside the repo) and the game tables (`engine/melvor2sim/data/tables/` or `VERIFY_ENGINE_TABLES`), which launch links into the run's own engine data dir. The tables are generated from an installed copy of the game (see `engine/melvor2sim/README.md`).
 
 - **Ready.** Every save-backed journey waits for `Dynamic Live Engine` after `reload`; `console.log` shows `[api] 200 /api/melvor/status` then `[api] 200 /api/melvor/profile?id=…`.
-- **Save picker.** `header select:not([title])` is visible (`no-save-screen.json` after `Retry`).
+- **Save picker.** `header select:not([title])` is visible (`no-save-screen.json` once its added save loads).
 - **Pause.** `no-save-screen.json` clicks `No Save Loaded`, sees `Sync Paused` and no refresh button, and resumes.
 - **Autosave.** Not driven by a journey: `touch` the sandbox save and watch `curl -N "$API_URL/api/melvor/events"` for `save-updated`.
 
