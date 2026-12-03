@@ -8,7 +8,7 @@ Every rate is the engine's, from each action's `rates` in the profile (custom ac
 
 - `gold-target` sets the GP goal with a number or a chip (`18k (Ranch)`, `100k`, `500k`, `1M`, `5M`).
 - `gold-loops` ranks sustainable methods under `Top Sustainable Methods (Net GP/hr)`.
-- `gold-liquidation` shows the goal shortfall and a per-item sell plan.
+- `gold-liquidation` shows the goal shortfall and a per-item sell plan. `Best Processing` offers only actions whose every input has a source in this save (no `missingInput`); `Extra Profit` is signed (`+1.2k`, `-14`).
 - `gold-filters` provides the `Unlocked Only` checkbox. (The Thug Chest Key comes from the save's toolbelt bonuses now; there is no checkbox.)
 
 ## How to get to it (user POV)

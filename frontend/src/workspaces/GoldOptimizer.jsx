@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Lock } from 'lucide-react';
-import { fmtNum, fmtExact, fmtTime } from '../format';
+import { fmtNum, fmtSigned, fmtExact, fmtTime } from '../format';
 
 // ============================================================================
 // WORKSPACE 2: GOLD-MAKING OPTIMIZER
@@ -48,10 +48,12 @@ function GoldOptimizerWorkspace({ state, allActions, items }) {
       const rawValue = item.sell * qty;
 
       // Per-completion input use (after the save's preservation), output value and interval are the engine's.
+      // An action with an input the save has no source for (`missingInput`) can't be run, so it isn't offered.
       const consumers = allActions.filter(
         (a) =>
           (state.skills[a.skill]?.level || 1) >= a.level &&
           (!a.rawId || a.unlocked === true) &&
+          !a.rates?.missingInput &&
           a.rates?.inputsPerAction?.[itemId] > 0
       );
 
@@ -333,8 +335,8 @@ function GoldOptimizerWorkspace({ state, allActions, items }) {
                     <td className="py-2.5 pr-3 text-slate-300">
                       {row.bestProc ? `${row.bestProc.recipeName} (${fmtTime(row.bestProc.hrs)})` : '—'}
                     </td>
-                    <td className="py-2.5 pr-3 text-right text-emerald-400">
-                      {row.bestProc ? `+${fmtNum(row.bestProc.extraProfit)}` : '—'}
+                    <td className={`py-2.5 pr-3 text-right ${row.bestProc?.extraProfit < 0 ? 'text-rose-300' : 'text-emerald-400'}`}>
+                      {row.bestProc ? fmtSigned(row.bestProc.extraProfit) : '—'}
                     </td>
                     <td className="py-2.5 pr-3 text-right text-slate-300">
                       {row.bestProc ? `${fmtNum(row.bestProc.marginalGpHr)}/hr` : '—'}
