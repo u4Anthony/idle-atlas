@@ -58,20 +58,11 @@ async function discoverSaveFiles(steamRoot = defaultSaveRoot()) {
 
 async function runEngine(projectRoot, args) {
   const engineScript = path.join(projectRoot, 'scripts', 'melvor_engine.py');
-  const legacyScript = path.join(projectRoot, 'scripts', 'decode_save.py');
   const pythonBin = process.env.MELVOR_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
   if (fs.existsSync(engineScript)) {
     const { stdout } = await execFileAsync(pythonBin, [engineScript, ...args], {
       maxBuffer: 50 * 1024 * 1024,
-    });
-    return JSON.parse(stdout);
-  }
-
-  if (fs.existsSync(legacyScript) && args[1] === 'profile') {
-    const saveArgIdx = args.indexOf('--save');
-    const { stdout } = await execFileAsync(pythonBin, [legacyScript, args[saveArgIdx + 1]], {
-      maxBuffer: 20 * 1024 * 1024,
     });
     return JSON.parse(stdout);
   }
