@@ -1,4 +1,5 @@
-"""POST /api/melvor/rates and GET /api/melvor/afk, with a stand-in World and synthetic profiles (no game tables)."""
+"""POST /api/melvor/rates, GET /api/melvor/afk and the profile's GP chains, with a stand-in World and synthetic
+profiles (no game tables)."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +12,7 @@ from backend import adapter
 from backend.server import Engine, create_app
 from melvor2sim import calculator
 
-GOLD = "MelvorBase:GoldPieces"
+GOLD = calculator.GOLD
 
 
 def bonus(stat, value, entity, context=None):
@@ -77,6 +78,34 @@ class AfkSessionTests(unittest.TestCase):
         self.assertEqual(adapter.cmd_afk(profile([]), {}, 8)["session"], None)
 
 
+class ProfileGoldTests(unittest.TestCase):
+    """A save keys GP as "GoldPieces"; the engine's rates and shop costs use calculator.GOLD."""
+
+    def test_gp_shop_sources_and_coin_drops_count_with_the_saves_short_gold_key(self):
+        state = {"currencies": {"GoldPieces": 24}, "bank": {}}
+        hide, leather = "MelvorBase:Cowhide", "MelvorBase:Leather"
+        rows = {
+            "Thieving/Citizen": dict(key="Thieving/Citizen", skill="Thieving", name="Citizen", level_req=1, ms=3000,
+                                     xp=10, xp_split={"Thieving": 10}, inputs={}, outputs={}, currency={GOLD: 8},
+                                     detail=""),
+            "Crafting/Leather": dict(key="Crafting/Leather", skill="Crafting", name="Leather", level_req=1, ms=2000,
+                                     xp=5, xp_split={"Crafting": 5}, inputs={hide: 1}, outputs={leather: 1},
+                                     currency={}, detail=""),
+        }
+        shop = [{"id": "MelvorBase:BuyCowhide", "name": "Cowhide", "buy_limit": 0, "requirements": [],
+                 "costs": {"Currencies": [{"Currency": "MelvorBase:GoldPieces", "Quantity": 5}], "Items": []},
+                 "provides_items": [{"Item": hide, "Quantity": 1}]}]
+        reqs = SimpleNamespace(check_raw=lambda requirement: (True, ""))
+        sources, best = adapter.chain_sources(rows, reqs, shop_purchases=shop)
+        self.assertEqual(sources[hide], ("shop", 5.0))
+        summaries = adapter.action_summaries(rows, sources, best, {leather: 7}.get, state)
+        self.assertEqual(summaries["Thieving/Citizen"]["gross_gp_per_action"], 8)
+        self.assertAlmostEqual(summaries["Thieving/Citizen"]["net_gp_hr"], 8 * 1200)
+        self.assertIsNone(summaries["Crafting/Leather"]["missing"])
+        self.assertEqual(summaries["Crafting/Leather"]["shop_cost_per_action"], 5)
+        self.assertAlmostEqual(summaries["Crafting/Leather"]["net_gp_hr"], (7 - 5) * 1800)
+
+
 class RatesJsonTests(unittest.TestCase):
     def test_item_ids_are_the_apps_and_missing_chains_are_null(self):
         summary = dict(interval_s=2.0, xp_per_action=5, pure_xp_hr=9_000, gross_gp_per_action=1,
@@ -97,7 +126,7 @@ class EndpointTests(unittest.TestCase):
         (self.root / "1" / "saves").mkdir(parents=True)
         (self.root / "1" / "saves" / "save_a.sav").write_bytes(b"x")
         world = SimpleNamespace(
-            state={"skills": {"Smithing": {"level": 10, "xp": 1_200}}, "currencies": {GOLD: 0}},
+            state={"skills": {"Smithing": {"level": 10, "xp": 1_200}}, "currencies": {"GoldPieces": 0}},
             bonuses=calculator.Bonuses([bonus("PercentXPGained", 0.1, "Smithing"),
                                         bonus("PercentInterval", -0.2, "Smithing")], include_uncertain=False),
             price=lambda item: 0,

@@ -23,8 +23,9 @@ other upstream commit matched more files.
   its own and with its input chain, gross and net GP, upstream and cycle time, shop cost, raw inputs) from the
   existing `chain_row` and `expand`; `custom_rate` builds a rate row for a player-typed action with the save's
   skill-wide XP and interval bonuses. `planner.py`: `xp_table(up_to)` replaces `_xp_table` (same `XP`), and
-  `pet_chance(xp)` is ported from Idle Atlas's old frontend formula (1 in XP[99] per XP). No change to
-  existing outputs.
+  `pet_chance(xp)` is ported from Idle Atlas's old frontend formula (1 in XP[99] per XP).
+  `calculator.py`: `GOLD` names the GP currency id the rates and shop costs use (`MelvorBase:GoldPieces`; a
+  save keys it `GoldPieces`). No change to existing outputs.
 - `tests/`: added `test_save_bank_v32.py`, `test_shop_purchase_sources.py` and `test_action_summary.py`.
 - Packaging: `pyproject.toml` and `melvor2sim/__init__.py` make it the package `melvor2sim` (`pip install -e engine`;
   this replaces `requirements.txt`). Sibling imports are package-relative and the `sys.path` inserts are gone, so the

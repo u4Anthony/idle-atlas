@@ -29,6 +29,7 @@ TABLES = paths.TABLES
 SAVE = paths.SAVE
 OUT = paths.CALC
 NS = "MelvorBase:"
+GOLD = NS + "GoldPieces"   # the GP currency id in rate rows and shop costs (a save keys it "GoldPieces")
 HOUR = 3_600_000
 PASSIVE_TYPES = {"FarmingRecipe", "GrainMillRecipe", "RanchingAnimal"}
 PER_ITEM_STATS = {"FlatProductQuantity", "PercentProductQuantity", "FlatOnHitItemChance", "PercentOnHitItemChance"}

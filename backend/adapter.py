@@ -289,18 +289,8 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
             calc = calculator.Rates(state, bonuses, reqs)
             current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs, calc)
             live_by_key = current_rates
-            gold_key = gold_currency(state)
             item_name = world.name
             price = world.price
-
-            def chain_sources(rates, requirements):
-                # Farmed/passive produce is finite and takes real growth time; don't treat it as a free,
-                # unlimited ingredient in a sustained gold rate.
-                sources = calculator.zero_time_sources(requirements, gold_key, rates=rates)
-                best = calculator.solve_chains(rates, sources)
-                if calculator.drop_unsourced_supplies(rates, best):
-                    best = calculator.solve_chains(rates, sources)
-                return sources, best
 
             def chain_rows(rates, requirements, action_state):
                 sources, best = chain_sources(rates, requirements)
@@ -309,7 +299,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
                     if rate.get("converter"):
                         continue
                     row, _ = calculator.chain_row(
-                        key, rates, best, sources, item_name, price, gold_key, state=action_state
+                        key, rates, best, sources, item_name, price, calculator.GOLD, state=action_state
                     )
                     if row:
                         rows[key] = row
@@ -318,7 +308,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
             # Every action gets the engine's rates: unlocked ones as the save stands, locked ones as if they
             # were unlocked now, with the save's bonuses, fed by the chains the save can already run. Passive
             # and quest actions get none, as in action_rates (a quest action exists only while its step runs).
-            sources, best = chain_sources(current_rates, reqs)
+            sources, best = chain_sources(current_rates, reqs)  # adds GP shop orders with item costs to the rates
             all_rates = dict(current_rates)
             for act in raw_actions:
                 if (
@@ -336,12 +326,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
                     rate.update(key=act["key"], skill=act["skill"], name=act["name"],
                                 level_req=act.get("level_req") or 1, xp_split={act["skill"]: rate["xp"]})
                     all_rates[act["key"]] = rate
-            for key, rate in all_rates.items():
-                if rate.get("converter"):
-                    continue
-                summaries_by_key[key] = calculator.action_summary(
-                    key, all_rates, best, sources, price, gold_key, state=state
-                )
+            summaries_by_key = action_summaries(all_rates, sources, best, price, state)
             unit_seconds.update({
                 normalize_item_id(item): ms / 1000.0
                 for item, (ms, _) in best.items()
@@ -484,11 +469,29 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
     return out_actions
 
 
-def gold_currency(state) -> str:
-    return next(
-        (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
-        "GP",
-    )
+def chain_sources(rates, requirements, shop_purchases=None):
+    """The engine's zero-time sources (GP shop orders, bank, passive) and each item's fastest chain.
+
+    Farmed/passive produce is finite and takes real growth time, so it isn't a free, unlimited ingredient in a
+    sustained gold rate. GP is the engine's currency id (calculator.GOLD), whatever the save calls it."""
+    from melvor2sim import calculator
+
+    sources = calculator.zero_time_sources(requirements, calculator.GOLD, rates=rates, shop_purchases=shop_purchases)
+    best = calculator.solve_chains(rates, sources)
+    if calculator.drop_unsourced_supplies(rates, best):
+        best = calculator.solve_chains(rates, sources)
+    return sources, best
+
+
+def action_summaries(rates, sources, best, price, state):
+    """The engine's action_summary for every action in `rates` (converters aside), from chain_sources."""
+    from melvor2sim import calculator
+
+    return {
+        key: calculator.action_summary(key, rates, best, sources, price, calculator.GOLD, state=state)
+        for key, rate in rates.items()
+        if not rate.get("converter")
+    }
 
 
 def action_rates_json(summary: dict) -> dict:
@@ -1122,7 +1125,7 @@ def cmd_rates(world, custom_actions: list) -> dict:
     from melvor2sim import calculator
 
     skills = {short_id(k).casefold(): short_id(k) for k in (world.state.get("skills") or {})}
-    gold = gold_currency(world.state)
+    gold = calculator.GOLD
     out = {}
     for action in custom_actions:
         skill = skills.get(short_id(action["skill"]).casefold())
