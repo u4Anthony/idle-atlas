@@ -37,11 +37,11 @@ Each feature file opens with an H1 and a paragraph on what the user sees, then f
 | Profile & Bank editing and the keep list | [profile-keep-list.md](./profile-keep-list.md) | `journeys/profile-keep-list.json` | save fixture |
 | Skill Leveling planner | [skill-leveling.md](./skill-leveling.md) | `journeys/skill-leveling.json` | save fixture |
 | Gold Optimizer | [gold-optimizer.md](./gold-optimizer.md) | `journeys/gold-optimizer.json` | save fixture |
+| Offline / AFK planner | [afk-planner.md](./afk-planner.md) | `journeys/afk-planner.json` | save fixture |
 | Live save sync | [live-save-sync.md](./live-save-sync.md) | covered by the journeys above | save fixture |
 
 ## Not yet mapped
 
-- **Offline / AFK** (`Offline / AFK Session Planner`): activity picker and session KPIs.
 - **ROI & Combat**: ROI calculator and its examples, Unlock Checklist, `Can I Idle? (Auto-Eat Safety)` (needs a live save), Rare Drop Dry-Streak Calculator.
 - **Profile & Bank › Add Custom Action / Early Access Hotfix Override** form.
 - **Mobile layout**: the `Toggle navigation` button below the `lg` breakpoint. (The no-save journeys screenshot phone width but don't drive the menu.)

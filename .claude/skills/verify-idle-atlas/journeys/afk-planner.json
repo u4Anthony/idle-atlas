@@ -1,0 +1,67 @@
+{
+  "name": "afk-planner",
+  "timeoutMs": 30000,
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Offline / AFK"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Offline / AFK Session Planner"
+      }
+    },
+    {
+      "note": "the engine's session (GET /api/melvor/afk) has arrived",
+      "expectVisible": {
+        "text": "Expected XP"
+      }
+    },
+    {
+      "note": "the offline cap",
+      "click": {
+        "role": "button",
+        "name": "24h (Max Cap)"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "24 Hours",
+        "exact": true
+      }
+    },
+    {
+      "note": "the session is for the new window: it runs clean or stalls, either way it names the 24h window",
+      "expectVisible": {
+        "text": "24h window"
+      }
+    },
+    {
+      "aria": "afk-24h",
+      "within": {
+        "css": "main"
+      }
+    },
+    {
+      "screenshot": "afk-24h"
+    }
+  ]
+}
