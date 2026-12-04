@@ -21,6 +21,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: pip install -e ./engine -e "./backend[test]" brotli==1.2.1 pre-commit==4.7.0
+      - run: pip install -e ./engine -e "./backend[test]" brotli==1.2.1 pre-commit==4.7.0 opentelemetry-api==1.45.3
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run check
