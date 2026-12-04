@@ -1,38 +1,38 @@
 import { useState, useMemo } from 'react';
 import { Lock } from 'lucide-react';
-import { getEffectiveModifiers, getActionInterval, evaluateAction } from '../legacyMath';
-import { fmtNum, fmtExact, fmtTime } from '../format';
+import { fmtNum, fmtSigned, fmtExact, fmtTime } from '../format';
 
 // ============================================================================
 // WORKSPACE 2: GOLD-MAKING OPTIMIZER
 // ============================================================================
 
-function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
+// Every rate here is the engine's (`action.rates`, from the profile or /api/melvor/rates): the tab only ranks,
+// filters and adds them up.
+function GoldOptimizerWorkspace({ state, allActions, items }) {
   const [targetGp, setTargetGp] = useState(500000);
   const [onlyUnlocked, setOnlyUnlocked] = useState(true);
   const [subTab, setSubTab] = useState('loops'); // 'loops' | 'bank'
 
-  const mods = useMemo(() => getEffectiveModifiers(state), [state]);
-
   const rankedLoops = useMemo(() => {
     return allActions
       .map((action) => {
+        if (!action.rates) return null;
         const meetsLevel = (state.skills[action.skill]?.level || 1) >= action.level;
         const availableNow = meetsLevel && (!action.rawId || action.unlocked === true);
         if (onlyUnlocked && !availableNow) return null;
 
-        const evaluation = evaluateAction(action, allActions, items, mods, state.thugChestKey);
         const useFutureRate = !onlyUnlocked && !availableNow && Number.isFinite(action.futureGpHr);
         return {
-          ...evaluation,
-          netGpHr: useFutureRate ? action.futureGpHr : evaluation.netGpHr,
+          action,
+          ...action.rates,
+          netGpHr: useFutureRate ? action.futureGpHr : action.rates.netGpHr,
           futureMethod: useFutureRate,
           unlockRequirements: action.unlockRequirements || [],
         };
       })
       .filter((row) => row && row.netGpHr > 0 && Number.isFinite(row.netGpHr))
       .sort((a, b) => b.netGpHr - a.netGpHr);
-  }, [allActions, items, onlyUnlocked, state.skills, mods, state.thugChestKey]);
+  }, [allActions, onlyUnlocked, state.skills]);
 
   const bestLoopGpHr = rankedLoops[0]?.netGpHr || 0;
   const remainingGp = Math.max(0, targetGp - (state.gp || 0));
@@ -47,30 +47,26 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
       const protectedItem = !!state.keepList[itemId];
       const rawValue = item.sell * qty;
 
+      // Per-completion input use (after the save's preservation), output value and interval are the engine's.
+      // An action with an input the save has no source for (`missingInput`) can't be run, so it isn't offered.
       const consumers = allActions.filter(
         (a) =>
           (state.skills[a.skill]?.level || 1) >= a.level &&
           (!a.rawId || a.unlocked === true) &&
-          a.inputs?.some((inp) => inp.item === itemId)
+          !a.rates?.missingInput &&
+          a.rates?.inputsPerAction?.[itemId] > 0
       );
 
       let bestProc = null;
       consumers.forEach((c) => {
-        const inp = c.inputs.find((i) => i.item === itemId);
-        const actions = Math.floor(qty / (inp.qty * (1 - mods.pres)));
-        if (actions <= 0) return;
-        const outItem = items[c.outputItem];
-        if (!outItem || !outItem.sell) return;
-        const extraCost = c.inputs
-          .filter((i) => i.item !== itemId)
-          .reduce(
-            (acc, i) =>
-              acc + (items[i.item]?.shopCost || items[i.item]?.sell || 0) * i.qty * (1 - mods.pres) * actions,
-            0
-          );
-        const dblMult = c.rawId ? 1 : 1 + mods.dbl;
-        const procVal = actions * (c.outputQty || 1) * dblMult * outItem.sell - extraCost;
-        const hrs = (actions * getActionInterval(c, mods.speedPct)) / 3600;
+        const { inputsPerAction, grossGpPerAction, interval } = c.rates;
+        const actions = Math.floor(qty / inputsPerAction[itemId]);
+        if (actions <= 0 || !(grossGpPerAction > 0)) return;
+        const extraCost = Object.entries(inputsPerAction)
+          .filter(([other]) => other !== itemId)
+          .reduce((acc, [other, perAction]) => acc + (items[other]?.sell || 0) * perAction * actions, 0);
+        const procVal = actions * grossGpPerAction - extraCost;
+        const hrs = (actions * interval) / 3600;
         const extraProfit = procVal - rawValue;
         const marginalGpHr = hrs > 0 ? extraProfit / hrs : 0;
         if (!bestProc || marginalGpHr > bestProc.marginalGpHr) {
@@ -89,7 +85,7 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
       });
     });
     return rows.sort((a, b) => Number(a.protectedItem) - Number(b.protectedItem) || b.rawValue - a.rawValue);
-  }, [state.bank, state.keepList, state.skills, allActions, items, mods]);
+  }, [state.bank, state.keepList, state.skills, allActions, items]);
 
   const liquidationPlan = useMemo(() => liquidationRows.reduce(
     (acc, row) => {
@@ -184,15 +180,6 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
             />
             Unlocked Only
           </label>
-          <label className="flex items-center gap-2 cursor-pointer text-slate-300">
-            <input
-              type="checkbox"
-              checked={state.thugChestKey}
-              onChange={(e) => setState((prev) => ({ ...prev, thugChestKey: e.target.checked }))}
-              className="accent-amber-500"
-            />
-            Thug Chest Key Owned
-          </label>
         </div>
       </div>
 
@@ -279,7 +266,9 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
                     <td className="py-2.5 pr-3 text-right text-emerald-400">
                       {fmtTime(remainingGp / r.netGpHr)}
                     </td>
-                    <td className="py-2.5 pr-3 text-right text-sky-300">{fmtNum(r.selfSufficientXpHr)}</td>
+                    <td className="py-2.5 pr-3 text-right text-sky-300">
+                      {r.selfSufficientXpHr == null ? '—' : fmtNum(r.selfSufficientXpHr)}
+                    </td>
                     <td className="py-2.5 text-right">
                       {r.futureMethod ? (
                         <span className="px-2 py-0.5 rounded bg-violet-500/15 text-violet-200 border border-violet-500/30 text-[10px]">
@@ -346,8 +335,8 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items }) {
                     <td className="py-2.5 pr-3 text-slate-300">
                       {row.bestProc ? `${row.bestProc.recipeName} (${fmtTime(row.bestProc.hrs)})` : '—'}
                     </td>
-                    <td className="py-2.5 pr-3 text-right text-emerald-400">
-                      {row.bestProc ? `+${fmtNum(row.bestProc.extraProfit)}` : '—'}
+                    <td className={`py-2.5 pr-3 text-right ${row.bestProc?.extraProfit < 0 ? 'text-rose-300' : 'text-emerald-400'}`}>
+                      {row.bestProc ? fmtSigned(row.bestProc.extraProfit) : '—'}
                     </td>
                     <td className="py-2.5 pr-3 text-right text-slate-300">
                       {row.bestProc ? `${fmtNum(row.bestProc.marginalGpHr)}/hr` : '—'}

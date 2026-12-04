@@ -3,11 +3,13 @@
 Each command takes the backend's shared melvor2sim World (backend/server.py loads the selected save into it)
 and returns a JSON-ready dict. None of them may change the World's state.
 """
+import bisect
 import contextlib
 import copy
 import csv
 import io
 import json
+import math
 import random
 import re
 import sys
@@ -263,8 +265,11 @@ def extract_bonuses_and_ranks(world, warnings: list):
     return bonuses_out, ranks_out
 
 
-def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
-    """Extract all real actions enriched with melvor2sim's live XP/hr, GP/hr & intervals."""
+def extract_live_actions(world, items_catalog: dict, warnings: list, unit_seconds: dict | None = None) -> list:
+    """Extract all real actions enriched with melvor2sim's rates (see action_rates_json).
+
+    `unit_seconds`, when given, is filled with each item's fastest active time to obtain one unit (seconds)."""
+    unit_seconds = {} if unit_seconds is None else unit_seconds
     raw_actions = []
     actions_path = TABLES_DIR / "actions.json"
     if actions_path.exists():
@@ -272,7 +277,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
 
     # Compute exact, sustainable chains for currently unlocked and future actions.
     live_by_key = {}
-    chain_rows_by_key = {}
+    summaries_by_key = {}
     future_chain_rows_by_key = {}
     from melvor2sim import calculator
 
@@ -281,34 +286,52 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
     reqs = calculator.Requirements(state)
     if bonuses is not None:
         with contextlib.redirect_stdout(io.StringIO()):
-            current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs)
+            calc = calculator.Rates(state, bonuses, reqs)
+            current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs, calc)
             live_by_key = current_rates
-            gold_key = next(
-                (k for k in (state.get("currencies") or {}) if short_id(k).lower() in ("gp", "gold")),
-                "GP",
-            )
             item_name = world.name
             price = world.price
 
             def chain_rows(rates, requirements, action_state):
-                # Farmed/passive produce is finite and takes real growth time; don't treat it as a free,
-                # unlimited ingredient in a sustained gold rate.
-                sources = calculator.zero_time_sources(requirements, gold_key, rates=rates)
-                best = calculator.solve_chains(rates, sources)
-                if calculator.drop_unsourced_supplies(rates, best):
-                    best = calculator.solve_chains(rates, sources)
+                sources, best = chain_sources(rates, requirements)
                 rows = {}
                 for key, rate in rates.items():
                     if rate.get("converter"):
                         continue
                     row, _ = calculator.chain_row(
-                        key, rates, best, sources, item_name, price, gold_key, state=action_state
+                        key, rates, best, sources, item_name, price, calculator.GOLD, state=action_state
                     )
                     if row:
                         rows[key] = row
                 return rows
 
-            chain_rows_by_key = chain_rows(current_rates, reqs, state)
+            # Every action gets the engine's rates: unlocked ones as the save stands, locked ones as if they
+            # were unlocked now, with the save's bonuses, fed by the chains the save can already run. Passive
+            # and quest actions get none, as in action_rates (a quest action exists only while its step runs).
+            sources, best = chain_sources(current_rates, reqs)  # adds GP shop orders with item costs to the rates
+            all_rates = dict(current_rates)
+            for act in raw_actions:
+                if (
+                    act.get("key") in all_rates
+                    or act.get("type") in calculator.PASSIVE_TYPES
+                    or "Quest" in (act.get("category") or "")
+                    or act.get("quest_gates")
+                ):
+                    continue
+                try:
+                    rate = calc.compute(act)
+                except Exception:
+                    rate = None
+                if rate and rate.get("ms"):
+                    rate.update(key=act["key"], skill=act["skill"], name=act["name"],
+                                level_req=act.get("level_req") or 1, xp_split={act["skill"]: rate["xp"]})
+                    all_rates[act["key"]] = rate
+            summaries_by_key = action_summaries(all_rates, sources, best, price, state)
+            unit_seconds.update({
+                normalize_item_id(item): ms / 1000.0
+                for item, (ms, _) in best.items()
+                if math.isfinite(ms)
+            })
 
             planner_module = sys.modules[world.planner.__class__.__module__]
             max_level = planner_module.MAX_LEVEL
@@ -372,7 +395,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
         # Match live rate & chain row if computed
         key_candidates = [action_key, raw_id, f"{skill}:{raw_id}", f"{skill}:{short_id(raw_id)}", (skill, raw_id), (skill, short_id(raw_id))]
         live_rate = next((live_by_key[k] for k in key_candidates if k in live_by_key), None)
-        chain_row = next((chain_rows_by_key[k] for k in key_candidates if k in chain_rows_by_key), None)
+        summary = next((summaries_by_key[k] for k in key_candidates if k in summaries_by_key), None)
 
         live_ms = extract_field(live_rate, "ms", "action_ms", "interval_ms") if isinstance(live_rate, dict) else None
         live_interval = float(live_ms) / 1000.0 if live_ms else interval
@@ -380,9 +403,9 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
         live_xp_hr = None
         live_gp_hr = None
 
-        if isinstance(chain_row, dict):
-            live_xp_hr = extract_field(chain_row, "xp_hr", "xp_per_hr", "skill_xp_hr", "target_xp_hr")
-            live_gp_hr = extract_field(chain_row, "gp_hr", "gp_per_hr", "net_gp_hr")
+        if live_rate is not None and summary is not None and summary["missing"] is None:
+            live_xp_hr = summary["self_xp_hr"]
+            live_gp_hr = summary["net_gp_hr"]
         if live_xp_hr is None and live_interval > 0 and live_xp > 0:
             live_xp_hr = (live_xp / live_interval) * 3600.0
 
@@ -440,9 +463,70 @@ def extract_live_actions(world, items_catalog: dict, warnings: list) -> list:
             "futureGpHr": round(float(future_gp_hr), 2) if isinstance(future_gp_hr, (int, float)) else None,
             "unlocked": unlocked,
             "unlockRequirements": unlock_requirements,
+            "rates": action_rates_json(summary) if summary is not None else None,
         })
 
     return out_actions
+
+
+def chain_sources(rates, requirements, shop_purchases=None):
+    """The engine's zero-time sources (GP shop orders, bank, passive) and each item's fastest chain.
+
+    Farmed/passive produce is finite and takes real growth time, so it isn't a free, unlimited ingredient in a
+    sustained gold rate. GP is the engine's currency id (calculator.GOLD), whatever the save calls it."""
+    from melvor2sim import calculator
+
+    sources = calculator.zero_time_sources(requirements, calculator.GOLD, rates=rates, shop_purchases=shop_purchases)
+    best = calculator.solve_chains(rates, sources)
+    if calculator.drop_unsourced_supplies(rates, best):
+        best = calculator.solve_chains(rates, sources)
+    return sources, best
+
+
+def action_summaries(rates, sources, best, price, state):
+    """The engine's action_summary for every action in `rates` (converters aside), from chain_sources."""
+    from melvor2sim import calculator
+
+    return {
+        key: calculator.action_summary(key, rates, best, sources, price, calculator.GOLD, state=state)
+        for key, rate in rates.items()
+        if not rate.get("converter")
+    }
+
+
+def action_rates_json(summary: dict) -> dict:
+    """An engine action_summary as the API's `rates` object: camelCase, seconds, the app's item ids.
+
+    interval, xpPerAction, pureXpHr and grossGpPerAction describe one completion of the action alone;
+    inputsPerAction is what one completion uses up (after the save's preservation). The rest cost the action
+    with its full input chain from a standing start: selfSufficientXpHr, netGpPerAction, netGpHr,
+    upstreamTimePerAction (seconds spent making the inputs), totalCycleSec, shopCostPerAction and
+    rawPerAction (items bought or taken from passive sources per completion). Those are null, and
+    `missingInput` names the item, when an input has no source."""
+    def items(d):
+        if d is None:
+            return None
+        out = {}
+        for item, qty in d.items():
+            key = normalize_item_id(item)
+            out[key] = out.get(key, 0.0) + qty
+        return out
+
+    return {
+        "interval": summary["interval_s"],
+        "xpPerAction": summary["xp_per_action"],
+        "pureXpHr": summary["pure_xp_hr"],
+        "grossGpPerAction": summary["gross_gp_per_action"],
+        "inputsPerAction": items(summary["inputs_per_action"]),
+        "selfSufficientXpHr": summary["self_xp_hr"],
+        "netGpPerAction": summary["net_gp_per_action"],
+        "netGpHr": summary["net_gp_hr"],
+        "upstreamTimePerAction": summary["upstream_s"],
+        "totalCycleSec": summary["cycle_s"],
+        "shopCostPerAction": summary["shop_cost_per_action"],
+        "rawPerAction": items(summary["raw_per_action"]),
+        "missingInput": normalize_item_id(summary["missing"]) if summary["missing"] else None,
+    }
 
 
 def combat_setup(world, food_id: str | None) -> dict:
@@ -715,6 +799,26 @@ def cmd_safety(world, target_id: str, food_id: str = "") -> dict:
     }
 
 
+def skill_pet(state, skill: str, pets=None):
+    """The skill's pet from the game's Pet table (or `pets`), and whether the save has it (planner.skill_pet)."""
+    from melvor2sim import planner
+
+    return planner.skill_pet(short_id(skill), owned=state.get("pets") or (), pets=pets)
+
+
+def pet_json(pet, xp: float) -> dict:
+    """The response's pet fields for `xp` XP: petChance in percent (None when the skill has no pet) and pet
+    (id, name, owned, scaleFactor: 1 in scaleFactor per XP)."""
+    from melvor2sim import planner
+
+    if pet is None:
+        return {"petChance": None, "pet": None}
+    return {
+        "petChance": planner.pet_chance(xp, pet["scale"]) * 100,
+        "pet": {"id": short_id(pet["id"]), "name": pet["name"], "owned": pet["owned"], "scaleFactor": pet["scale"]},
+    }
+
+
 def normalize_plan_result(
     res: dict,
     skill: str,
@@ -724,8 +828,10 @@ def normalize_plan_result(
     bank_by_name: dict | None = None,
     requirements_by_action: dict | None = None,
     passive_sources_by_action: dict | None = None,
+    pet: dict | None = None,
 ) -> dict:
-    """Normalize melvor2sim Planner.plan() output into a stable React schema."""
+    """Normalize melvor2sim Planner.plan() output into a stable React schema. `pet`: the skill's pet
+    (skill_pet), for the chance of finding it on the way."""
     if not isinstance(res, dict):
         return {"ok": False, "error": "Unexpected plan output"}
     if res.get("error"):
@@ -938,6 +1044,7 @@ def normalize_plan_result(
         "totalHours": total_hours,
         "totalActions": total_actions,
         "effectiveXpHr": (remaining_xp / total_hours) if total_hours > 0 else 0.0,
+        **pet_json(pet, remaining_xp),
         "stages": stages,
         "otherSkills": other_skills,
         "products": products[:25],
@@ -948,6 +1055,8 @@ def normalize_plan_result(
 
 
 def cmd_profile(world):
+    from melvor2sim import calculator
+
     warnings = []
     state = world.state
 
@@ -973,8 +1082,10 @@ def cmd_profile(world):
     collect_bank(state.get("bank") or {}, bank)
 
     items_catalog = load_items_catalog(world)
+    pets = calculator.objects("Pet")
     bonuses_by_skill, mastery_ranks = extract_bonuses_and_ranks(world, warnings)
-    actions = extract_live_actions(world, items_catalog, warnings)
+    unit_seconds = {}
+    actions = extract_live_actions(world, items_catalog, warnings, unit_seconds)
     try:
         safety = extract_idle_safety(world, actions, (world.state.get("food") or {}).get("food"))
     except Exception as ex:
@@ -1005,11 +1116,183 @@ def cmd_profile(world):
         "bonusesBySkill": bonuses_by_skill,
         "masteryRanks": mastery_ranks,
         "warnings": warnings,
+        "xpTable": xp_table(),
+        "plannerMaxLevel": planner_max_level(),
+        UNIT_SECONDS: unit_seconds,
+        SKILL_PETS: {sk: skill_pet(state, sk, pets) for sk in levels},
+    }
+
+
+# cmd_profile's private entries, which the server keeps for /afk and takes out of the profile response: each
+# item's fastest active time to obtain one unit (seconds), and each skill's pet (skill_pet).
+UNIT_SECONDS = "_unitSeconds"
+SKILL_PETS = "_skillPets"
+XP_TABLE_LEVELS = 120
+
+
+def xp_table() -> list:
+    """Total XP to reach each level, index = level (0 unused), from the engine, up to level 120."""
+    from melvor2sim import planner
+
+    return planner.xp_table(XP_TABLE_LEVELS)
+
+
+def level_for_xp(table: list, xp: float) -> int:
+    return max(1, bisect.bisect_right(table, xp, lo=1) - 1)
+
+
+def cmd_rates(world, custom_actions: list) -> dict:
+    """Engine rates for player-typed actions (dicts with id, name, skill, xp, interval in seconds, directGp),
+    with the save's skill-wide bonuses. Returns {"ok": True, "rates": {id: rates}}."""
+    from melvor2sim import calculator
+
+    skills = {short_id(k).casefold(): short_id(k) for k in (world.state.get("skills") or {})}
+    gold = calculator.GOLD
+    out = {}
+    for action in custom_actions:
+        skill = skills.get(short_id(action["skill"]).casefold())
+        if skill is None:
+            raise UnknownSkill(f"Unknown skill: {action['skill']}")
+        key = f"Custom/{action['id']}"
+        rate = calculator.custom_rate(
+            key, action.get("name") or action["id"], skill, float(action["xp"]),
+            float(action["interval"]) * 1000.0, float(action.get("directGp") or 0), world.bonuses, gold,
+        )
+        rates = {key: rate}
+        summary = calculator.action_summary(
+            key, rates, calculator.solve_chains(rates, {}), {}, world.price, gold, state=world.state
+        )
+        out[action["id"]] = action_rates_json(summary)
+    return {"ok": True, "rates": out}
+
+
+def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "auto",
+            skill_pets: dict | None = None) -> dict:
+    """An offline session of `hours` on one action from the save's bank, using the profile's engine rates.
+    `skill_pets`: each skill's pet (skill_pet), for the chance of finding it in the session.
+
+    The session stops when an input runs out. action_id "auto" picks the action with the most XP over the
+    window among those the bank can run to the end (else the most XP overall)."""
+    skill_pets = skill_pets or {}
+    levels = {
+        sk: (v if isinstance(v, dict) else {"level": v}) for sk, v in (profile.get("levels") or {}).items()
+    }
+    bank = profile.get("bank") or {}
+    items = profile.get("items") or {}
+    table = profile.get("xpTable") or xp_table()
+
+    def skill_level(skill):
+        return int((levels.get(skill) or {}).get("level") or 1)
+
+    options = sorted(
+        (
+            a for a in profile.get("actions") or []
+            if a.get("unlocked") is True and a.get("rates") and skill_level(a["skill"]) >= a["level"]
+        ),
+        key=lambda a: (a["skill"], a["level"], a["name"]),
+    )
+    window_sec = hours * 3600
+
+    def session(action):
+        rates = action["rates"]
+        interval = rates["interval"]
+        window_actions = math.floor(window_sec / interval)
+        actual = window_actions
+        bottleneck = None
+        inputs = []
+        for item, per_action in (rates.get("inputsPerAction") or {}).items():
+            owned = bank.get(item, 0)
+            needed = math.ceil(window_actions * per_action)
+            sustainable = math.floor(owned / per_action) if per_action > 0 else window_actions
+            depletion_hrs = sustainable * interval / 3600
+            name = (items.get(item) or {}).get("name", item)
+            if sustainable < actual:
+                actual = sustainable
+                bottleneck = {
+                    "itemId": item,
+                    "itemName": name,
+                    "missing": max(0, needed - owned),
+                    "depletionHrs": depletion_hrs,
+                }
+            inputs.append({"itemId": item, "name": name, "owned": owned, "neededForWindow": needed,
+                           "depletionHrs": depletion_hrs})
+        prep_hours = None
+        if bottleneck and bottleneck["missing"] > 0 and bottleneck["itemId"] in unit_seconds:
+            prep_hours = bottleneck["missing"] * unit_seconds[bottleneck["itemId"]] / 3600
+        total_xp = actual * rates["xpPerAction"]
+        skill = levels.get(action["skill"]) or {}
+        start_xp = float(skill.get("xp") or table[skill_level(action["skill"])])
+        end_level = level_for_xp(table, start_xp + total_xp)
+        return {
+            "actionId": action["id"],
+            "actionName": action["name"],
+            "skill": action["skill"],
+            "interval": interval,
+            "windowActions": window_actions,
+            "actualActions": actual,
+            "actualHours": actual * interval / 3600,
+            "bottleneck": bottleneck,
+            "prepGatherHours": prep_hours,
+            "inputs": inputs,
+            "totalXp": total_xp,
+            "startLevel": skill_level(action["skill"]),
+            "endLevel": end_level,
+            "levelsGained": max(0, end_level - skill_level(action["skill"])),
+            "totalGp": actual * rates["grossGpPerAction"],
+            **pet_json(skill_pets.get(action["skill"]), total_xp),
+        }
+
+    result = None
+    if action_id == "auto":
+        runs = [session(a) for a in options]
+        survivors = [r for r in runs if r["bottleneck"] is None]
+        result = max(survivors or runs, key=lambda r: r["totalXp"], default=None)
+    else:
+        action = next((a for a in options if a["id"] == action_id), None)
+        if action is None:
+            raise UnknownAction(f"Not an unlocked action in this save: {action_id}")
+        result = session(action)
+    return {
+        "ok": True,
+        "hours": hours,
+        "auto": action_id == "auto",
+        "options": [{"id": a["id"], "name": a["name"], "skill": a["skill"], "level": a["level"]} for a in options],
+        "session": result,
     }
 
 
 class UnknownSkill(ValueError):
     """The plan asked for a skill this save doesn't have."""
+
+
+class UnknownAction(ValueError):
+    """The AFK session asked for an action that isn't unlocked in this save."""
+
+
+class TargetOutOfRange(ValueError):
+    """The plan's target level is not above the save's level or is past the planner's max level."""
+
+    def __init__(self, message: str, low: int, high: int):
+        super().__init__(message)
+        self.low, self.high = low, high
+
+
+def planner_max_level() -> int:
+    from melvor2sim import planner
+
+    return planner.MAX_LEVEL
+
+
+def check_target(skill: str, level: int, target: int):
+    """Raise TargetOutOfRange unless level < target <= the planner's max level."""
+    top = planner_max_level()
+    if level >= top:
+        raise TargetOutOfRange(f"{skill} is level {level}, the planner's max level, so there is nothing to plan.",
+                               top, top)
+    if not level < target <= top:
+        raise TargetOutOfRange(
+            f"Target level must be between {level + 1} and {top}: {skill} is level {level} in this save, and "
+            f"the planner plans up to level {top}.", level + 1, top)
 
 
 def cmd_plan(world, skill: str, target: int, mode: str):
@@ -1033,6 +1316,10 @@ def cmd_plan(world, skill: str, target: int, mode: str):
                 break
     if short_id(matched_skill) not in (state.get("skills") or {}):
         raise UnknownSkill(f"Unknown skill: {skill}")
+    sk_info = (state.get("skills") or {}).get(short_id(matched_skill)) or {}
+    cur_lvl = int(sk_info.get("level", 1)) if isinstance(sk_info, dict) else 1
+    cur_xp = float(sk_info.get("xp", 0)) if isinstance(sk_info, dict) else 0.0
+    check_target(short_id(matched_skill), cur_lvl, int(target))
 
     # Attach worn combat loadout automatically if planning a combat skill
     combat_skills = {"attack", "strength", "defence", "hitpoints", "ranged", "magic", "prayer", "slayer"}
@@ -1057,17 +1344,14 @@ def cmd_plan(world, skill: str, target: int, mode: str):
             use_bank=use_bank,
         )
 
-    sk_info = (state.get("skills") or {}).get(short_id(matched_skill)) or {}
-    cur_lvl = int(sk_info.get("level", 1)) if isinstance(sk_info, dict) else 1
-    cur_xp = float(sk_info.get("xp", 0)) if isinstance(sk_info, dict) else 0.0
-
     normalized_skill = short_id(matched_skill)
+    pet = skill_pet(state, normalized_skill)
     bank_by_name = {
         world.name(item_id).casefold(): float(qty)
         for item_id, qty in (state.get("bank") or {}).items()
     }
     available_plan = normalize_plan_result(
-        res, normalized_skill, int(target), cur_lvl, cur_xp, bank_by_name=bank_by_name
+        res, normalized_skill, int(target), cur_lvl, cur_xp, bank_by_name=bank_by_name, pet=pet
     )
 
     future_plan = None
@@ -1164,6 +1448,7 @@ def cmd_plan(world, skill: str, target: int, mode: str):
                 bank_by_name=bank_by_name,
                 requirements_by_action=unmet_by_action,
                 passive_sources_by_action=passive_sources_by_action,
+                pet=pet,
             )
             future_plan["assumptions"] = (
                 f"Assumes other skills are level {future_level} and unmet action unlocks are completed. "

@@ -28,15 +28,43 @@ SCAN_KILLS = 40            # quick scan of every enemy
 TOP_CANDIDATES = 3         # re-simulated in full before choosing
 
 
-def _xp_table():
+def xp_table(up_to=MAX_LEVEL):
+    """[0, XP for level 1, ..., XP for level up_to]: index L is the total XP needed to reach level L."""
     xp, tot = [0, 0], 0
-    for lvl in range(1, MAX_LEVEL + 1):
+    for lvl in range(1, up_to):
         tot += math.floor(lvl + 300 * 2 ** (lvl / 7))
         xp.append(tot // 4)
     return xp
 
 
-XP = _xp_table()   # XP[L] = total XP needed to reach level L (checked against every skill in a real save)
+XP = xp_table(MAX_LEVEL + 1)   # XP[L] = total XP needed to reach level L (checked against every skill in a real save)
+
+
+def skill_pet(skill, owned=(), pets=None):
+    """The skill's own pet in the game's Pet table (`pets`: id -> row; default: the table): the pet whose
+    trigger is ChancePerExperience on the skill's Experience, with the smallest ScaleFactor (the base pet, not
+    the master pet). Returns dict(id, name, scale, owned), owned when the save's pets (`owned`) include it,
+    or None when the skill has no such pet."""
+    pets = calc.objects("Pet") if pets is None else pets
+    found = []
+    for pid, p in pets.items():
+        trig = p.get("Trigger") or {}
+        data = trig.get("Data") or {}
+        comp = data.get("Component") or {}
+        if (cmb.short(trig.get("Type") or "") == "ChancePerExperience" and data.get("ScaleFactor")
+                and cmb.short(comp.get("Entity") or "") == skill and comp.get("Component") == "Experience"):
+            found.append((data["ScaleFactor"], pid, p))
+    if not found:
+        return None
+    scale, pid, p = min(found, key=lambda f: f[0])
+    return dict(id=pid, name=p.get("DisplayName") or cmb.short(pid), scale=scale,
+                owned=cmb.short(pid) in {cmb.short(o) for o in owned})
+
+
+def pet_chance(xp, scale):
+    """Chance (0..1) of a ChancePerExperience pet with this ScaleFactor over `xp` XP: 1 in `scale` per XP, so
+    `scale` XP is the expected XP per pet (as boosters' pet hints count it)."""
+    return -math.expm1(xp * math.log1p(-1 / scale)) if xp > 0 else 0.0
 
 
 def level_for(xp):

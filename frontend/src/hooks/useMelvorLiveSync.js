@@ -83,7 +83,10 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
       const res = await fetch(`/api/melvor/plan?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to compute dynamic plan');
+        const err = new Error(data.error || 'Failed to compute dynamic plan');
+        // A target outside what the planner accepts: { min, max }. The tab shows it as a validation message.
+        err.validRange = data.validRange || null;
+        throw err;
       }
       return data;
     },
@@ -98,6 +101,43 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Failed to simulate idle safety');
+      }
+      return data;
+    },
+    [selectedSaveId]
+  );
+
+  // Engine rates for the player's custom actions: { [action id]: rates }.
+  const fetchRates = useCallback(
+    async (actions) => {
+      const res = await fetch('/api/melvor/rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: selectedSaveId,
+          actions: actions.map(({ id, name, skill, level, xp, interval, directGp }) => ({
+            id, name, skill, level, xp, interval, directGp,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to compute custom action rates');
+      }
+      return data.rates;
+    },
+    [selectedSaveId]
+  );
+
+  // The engine's offline session: `action` is an action id or 'auto'.
+  const fetchAfk = useCallback(
+    async ({ hours, action = 'auto' }) => {
+      const params = new URLSearchParams({ hours: String(hours), action });
+      if (selectedSaveId) params.set('id', selectedSaveId);
+      const res = await fetch(`/api/melvor/afk?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to simulate the AFK session');
       }
       return data;
     },
@@ -139,5 +179,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     syncNow: () => refresh({ force: true }),
     fetchPlan,
     fetchSafety,
+    fetchRates,
+    fetchAfk,
   };
 }

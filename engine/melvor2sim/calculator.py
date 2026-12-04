@@ -29,6 +29,7 @@ TABLES = paths.TABLES
 SAVE = paths.SAVE
 OUT = paths.CALC
 NS = "MelvorBase:"
+GOLD = NS + "GoldPieces"   # the GP currency id in rate rows and shop costs (a save keys it "GoldPieces")
 HOUR = 3_600_000
 PASSIVE_TYPES = {"FarmingRecipe", "GrainMillRecipe", "RanchingAnimal"}
 PER_ITEM_STATS = {"FlatProductQuantity", "PercentProductQuantity", "FlatOnHitItemChance", "PercentOnHitItemChance"}
@@ -1097,6 +1098,57 @@ def chain_row(key, rates, best, sources, item_name, price, gold, state=None, unc
         seconds_each=r["ms"] / 1000, detail=r["detail"], note=r.get("note"), combat=r.get("combat"),
         loadout=r.get("loadout"), recorded=recorded(state, r) if state else None,
         uncosted=sorted(uncosted)), None
+
+
+def action_summary(key, rates, best, sources, price, gold, state=None):
+    """Idle Atlas's numbers for one action (rates[key]): the action on its own, and the same action with its
+    full input chain from a standing start (chain_row and expand). Seconds and GP are per completion unless
+    the name says per hour. Item ids are the engine's. When an input has no source, the chain numbers are
+    None and `missing` names the item."""
+    r = rates[key]
+    interval = r["ms"] / 1000
+    xp = r["xp"]
+    coins = (r.get("currency") or {}).get(gold, 0.0)
+    out = dict(
+        interval_s=interval,
+        xp_per_action=xp,
+        pure_xp_hr=xp / interval * 3600,
+        gross_gp_per_action=sum(q * price(it) for it, q in r["outputs"].items()) + coins,
+        inputs_per_action={it: n for it, n in r["inputs"].items() if n > 0},
+        self_xp_hr=None, net_gp_per_action=None, net_gp_hr=None, upstream_s=None, cycle_s=None,
+        shop_cost_per_action=None, raw_per_action=None, missing=None,
+    )
+    row, missing = chain_row(key, rates, best, sources, str, price, gold, state=state)
+    if missing:
+        out["missing"] = missing
+        return out
+    _, shop, passive, _ = expand(key, rates, best)
+    raw = defaultdict(float)
+    for it, n in list(shop.items()) + list(passive.items()):
+        raw[it] += n
+    cycle = 3600 / row["per_hr"]
+    out.update(
+        self_xp_hr=row["xp_hr"],
+        net_gp_per_action=row["gp_hr"] / row["per_hr"],
+        net_gp_hr=row["gp_hr"],
+        upstream_s=cycle - interval,
+        cycle_s=cycle,
+        shop_cost_per_action=row["shop_cost_hr"] / row["per_hr"],
+        raw_per_action=dict(raw),
+    )
+    return out
+
+
+def custom_rate(key, name, skill, base_xp, interval_ms, gp, bonuses, gold):
+    """A rate row for an action the player typed in (no game data behind it): base XP, interval and GP per
+    completion, with the save's bonuses that apply to the whole skill (XP and interval; context-bound bonuses
+    such as one recipe's or one item's never match). Uses the artisan interval formula."""
+    a = dict(key=key, skill=skill, id=None, category=None, subcategory=None, raw_extra={}, outputs=[])
+    t = lambda s: bonuses.total(a, s)
+    ms = max(1, math.floor(interval_ms * (1 + t("PercentInterval")) + t("FlatInterval")))
+    xp = (base_xp + t("FlatXPGained")) * (1 + t("PercentXPGained"))
+    return dict(key=key, skill=skill, name=name, level_req=1, ms=ms, xp=xp, xp_split={skill: xp}, inputs={},
+                outputs={}, currency={gold: gp} if gp else {}, detail=f"{ms}ms (custom action)")
 
 
 # ---------------------------------------------------------------- combat history

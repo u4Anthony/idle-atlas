@@ -74,23 +74,154 @@
       "fullPage": true
     },
     {
-      "note": "edit current level writes back to the profile",
-      "fill": {
+      "note": "the level field shows the save's level, which the engine plans from",
+      "expectAttr": {
         "label": "Current Level"
       },
-      "value": "70"
+      "attr": "readonly",
+      "equals": ""
     },
     {
-      "expectText": {
-        "css": "main select option:checked"
+      "expectHidden": {
+        "text": "Plans use your save",
+        "exact": false
+      }
+    },
+    {
+      "note": "a what-if level in Profile & Bank does not change the plan; the tab says so",
+      "click": {
+        "role": "button",
+        "name": "Profile & Bank"
+      }
+    },
+    {
+      "fill": {
+        "css": "main div:has(> span:text-is(\"Woodcutting\")) input"
       },
-      "contains": "(Lv 70)"
+      "value": "1"
     },
     {
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
         "path": "skills.Woodcutting.level",
-        "equals": 70
+        "equals": 1
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Skill Leveling"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Plans use your save",
+        "exact": false
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "What-if levels don’t change engine plans.",
+        "exact": false
+      }
+    },
+    {
+      "note": "the chips offered are valid for the save's level: no planner range error",
+      "expectHidden": {
+        "text": "Target level must be between",
+        "exact": false
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live planner error"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "99 (EA Cap)"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live planner error"
+      }
+    },
+    {
+      "screenshot": "whatif-note",
+      "fullPage": true
+    },
+    {
+      "note": "pausing sync keeps the last plan, labelled as such",
+      "click": {
+        "role": "button",
+        "name": "Live Sync"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Last Plan · Sync Paused",
+        "exact": true
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
+      }
+    },
+    {
+      "note": "a mode with no plan received says sync is paused instead of showing numbers",
+      "click": {
+        "role": "button",
+        "name": "Available Now · No Shop"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Sync is paused",
+        "exact": false
+      }
+    },
+    {
+      "expectHidden": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
+      }
+    },
+    {
+      "screenshot": "paused-no-plan"
+    },
+    {
+      "note": "resuming loads the engine's plan for that mode",
+      "click": {
+        "role": "button",
+        "name": "Sync Paused"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
       }
     }
   ]

@@ -1,6 +1,6 @@
 # Profile & Bank editing and the keep list
 
-The Profile & Bank tab lets a user try what-if edits to their GP, modifiers, skill levels and bank quantities, and lock bank items so the Gold Optimizer won't recommend selling them. Edits save to the browser and apply to every other tab; the keep list is the player's own and survives every save reload.
+The Profile & Bank tab lets a user try what-if edits to their GP, skill levels and bank quantities, and lock bank items so the Gold Optimizer won't recommend selling them. Edits save to the browser and apply to every other tab; the keep list is the player's own and survives every save reload.
 
 ## Sub-features
 

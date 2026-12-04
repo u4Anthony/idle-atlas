@@ -79,7 +79,7 @@ Journey format: `{ "name": "...", "steps": [ ... ] }`. A step may carry `"note"`
 | `{"expectText": T, "contains": "..."}` | element text (or input value) contains |
 | `{"expectValue": T, "equals": "..."}` | input/select value equals |
 | `{"expectAttr": T, "attr": "aria-pressed", "equals": "true"}` | attribute equals |
-| `{"expectStorage": {"key": "mi2_optimizer_state_v1", "path": "gp", "equals": 250000}}` | persisted app state (dotted path) equals; a `*` part matches any key and passes if any match equals (`keepList.*`) |
+| `{"expectStorage": {"key": "mi2_optimizer_state_v1", "path": "gp", "equals": 250000}}` | persisted app state (dotted path) equals; a `*` part matches any key and passes if any match equals (`keepList.*`). `"absent": true` instead of `equals` passes only if nothing is stored there |
 | `{"screenshot": "name", "fullPage": false}` / `{"aria": "name"}` / `{"storage": "name"}` | evidence: PNG, ARIA snapshot, localStorage dump |
 | `{"wait": 500}` | last resort |
 
@@ -122,7 +122,7 @@ Proof standards:
 - Capture the action and the resulting state: a screenshot or ARIA snapshot before **and** after a change.
 - Check side effects as well as the screen. A change in this app should persist to localStorage key `mi2_optimizer_state_v1`, so assert it with `expectStorage`. Then `reload` and read it back through the UI.
 - Prove a cross-feature effect from the second view. For example, a keep-list lock must show up in Gold Optimizer › Bank Liquidation, not only on the lock button.
-- Report what a run could not reach as **not verified**, giving the reason. Never count the in-browser estimate (shown with `Live planner error`, or while sync is paused) as proof of the live engine.
+- Report what a run could not reach as **not verified**, giving the reason. A plan shown under `Last Plan · Sync Paused` is an earlier engine answer, not proof of the current one.
 - Don't weaken a journey to get a pass. If a precondition is missing, the journey fails and the reason goes in that feature's `Gotchas`.
 
 ## Cleanup

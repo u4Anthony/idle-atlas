@@ -9,6 +9,9 @@ const fmtNum = (n, decimals = 1) => {
   return `${sign}${Math.round(abs).toLocaleString()}`;
 };
 
+// A difference with its sign: +1.2k, -14, 0.
+const fmtSigned = (n, decimals = 1) => `${n > 0 ? '+' : ''}${fmtNum(n, decimals)}`;
+
 const fmtExact = (n) => Math.round(Number(n) || 0).toLocaleString();
 
 const fmtTime = (hours) => {
@@ -24,4 +27,4 @@ const fmtTime = (hours) => {
   return `${s}s`;
 };
 
-export { fmtNum, fmtExact, fmtTime };
+export { fmtNum, fmtSigned, fmtExact, fmtTime };

@@ -39,6 +39,7 @@ class Engine:
         self.world = None
         self.loaded = None  # (fullPath, mtimeMs) of the save the World holds
         self.profile_cache = {}  # one entry: (id, mtimeMs) -> profile response
+        self.afk_inputs = {}  # the same key -> the profile's private entries /afk needs (adapter.UNIT_SECONDS...)
 
     def run(self, save: saves.SaveMeta, command, *args):
         with self.lock:
@@ -68,8 +69,15 @@ class Engine:
         if not force and key in self.profile_cache:
             return self.profile_cache[key]
         result = {"ok": True, "meta": save.model_dump(), **self.run(save, adapter.cmd_profile)}
+        self.afk_inputs = {key: {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}}
         self.profile_cache = {key: result}
         return result
+
+    def afk(self, save: saves.SaveMeta, hours: int, action: str) -> dict:
+        profile = self.profile(save)
+        private = self.afk_inputs.get((save.id, save.mtimeMs), {})
+        return adapter.cmd_afk(profile, private.get(adapter.UNIT_SECONDS, {}), hours, action,
+                               private.get(adapter.SKILL_PETS, {}))
 
 
 class Events:
@@ -108,6 +116,27 @@ class SafetyQuery(BaseModel):
 
 class StatusQuery(BaseModel):
     id: str = ""
+
+
+class AfkQuery(BaseModel):
+    id: str = ""
+    hours: int = Field(8, ge=1, le=24)
+    action: str = "auto"  # an action id from the profile, or "auto"
+
+
+class CustomAction(BaseModel):
+    id: str
+    name: str = ""
+    skill: str
+    level: int = 1
+    xp: float = Field(ge=0)
+    interval: float = Field(gt=0)  # seconds
+    directGp: float = 0
+
+
+class RatesBody(BaseModel):
+    id: str = ""
+    actions: list[CustomAction]
 
 
 # GET /api/melvor/status: whether the app can show save data, and if not, why. One state from a fixed set,
@@ -186,8 +215,13 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         return _json({"ok": False, "error": exc.detail}, exc.status_code)
 
     @app.exception_handler(adapter.UnknownSkill)
+    @app.exception_handler(adapter.UnknownAction)
     async def unknown_skill(request, exc):
         return _json({"ok": False, "error": str(exc)}, 400)
+
+    @app.exception_handler(adapter.TargetOutOfRange)
+    async def target_out_of_range(request, exc):
+        return _json({"ok": False, "error": str(exc), "validRange": {"min": exc.low, "max": exc.high}}, 400)
 
     @app.exception_handler(Exception)
     async def failed(request, exc):
@@ -237,6 +271,16 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         save = find(q.id, "No save file found")
         result = engine.run(save, adapter.cmd_safety, q.activity, q.food)
         return _json(result, 200 if result.get("ok") else 400)
+
+    @app.post("/api/melvor/rates")
+    def rates(body: RatesBody):
+        save = find(body.id, "No save file found")
+        return _json(engine.run(save, adapter.cmd_rates, [a.model_dump() for a in body.actions]))
+
+    @app.get("/api/melvor/afk")
+    def afk(q: AfkQuery = Query()):
+        save = find(q.id, "No save file found")
+        return _json(engine.afk(save, q.hours, q.action))
 
     @app.get("/api/melvor/events")
     async def stream():
