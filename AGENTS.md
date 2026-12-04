@@ -2,20 +2,20 @@
 
 ## Project Structure
 
-The React interface and current workspaces live in `src/App.jsx`; shared save-sync state is in `src/hooks/useMelvorLiveSync.js`. `backend/` is the Python API server (FastAPI): `server.py` serves `/api/melvor/*` (and a built frontend), `saves.py` finds and watches saves, and `adapter.py` turns the engine's World into the app's profile, plan and safety payloads. The simulation engine, a fork of upstream melvor2sim, is the installable package `engine/melvor2sim/` (formulas, Python tests); `engine/FORK.md` records the upstream commit and our changes. Static assets live in `public/` and `src/assets/`; generated game data belongs under the engine's ignored `data/` directory, or `$MELVOR2SIM_DATA`.
+The React interface and current workspaces live in `frontend/src/App.jsx`; shared save-sync state is in `frontend/src/hooks/useMelvorLiveSync.js`. `backend/` is the Python API server (FastAPI): `server.py` serves `/api/melvor/*` (and a built frontend), `saves.py` finds and watches saves, and `adapter.py` turns the engine's World into the app's profile, plan and safety payloads. The simulation engine, a fork of upstream melvor2sim, is the installable package `engine/melvor2sim/` (formulas, Python tests); `engine/FORK.md` records the upstream commit and our changes. Static assets live in `frontend/public/` and `frontend/src/assets/`; generated game data belongs under the engine's ignored `data/` directory, or `$MELVOR2SIM_DATA`.
 
 ## Build and Development
 
 - `pip install -e ./engine -e "./backend[test]"` (in a virtualenv) installs the simulator package, `brotli`, and the backend with FastAPI, uvicorn and its test client. The backend and the Python tests fail until it is installed.
-- `npm run dev` starts the backend (`python -m backend`) and the Vite dev app, which proxies `/api` to it. Both use `IDLE_ATLAS_PORT`.
-- `npm run build` creates the production frontend in `dist/`. `python -m backend` then serves it and the API from one process.
-- `npm run preview` serves a built frontend through Vite, proxying `/api` to `IDLE_ATLAS_PORT` when it is set.
-- `npm run lint` runs ESLint.
+- `npm --prefix frontend run dev` starts the backend (`python -m backend`) and the Vite dev app, which proxies `/api` to it. Both use `IDLE_ATLAS_PORT`.
+- `npm --prefix frontend run build` creates the production frontend in `frontend/dist/`. `python -m backend` then serves it and the API from one process.
+- `npm --prefix frontend run preview` serves a built frontend through Vite, proxying `/api` to `IDLE_ATLAS_PORT` when it is set.
+- `npm --prefix frontend run lint` runs ESLint.
 - `python -m unittest discover -s engine/melvor2sim/tests -v` and `python -m unittest discover -s backend/tests -v` run the Python tests.
 
 The backend's settings (`IDLE_ATLAS_PORT`, `MELVOR_SAVES_ROOT`, `MELVOR2SIM_DATA`, `--dist`) are documented once, in [README.md](README.md#backend-settings).
 
-`npm run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build and the Python tests; run it before opening a PR. It needs `pre-commit`, plus a `python` with the engine and backend installed, on PATH (`pip install pre-commit -e ./engine -e "./backend[test]"`). Run `pre-commit install` once per clone to gate commits on the same hooks.
+`npm --prefix frontend run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build and the Python tests; run it before opening a PR. It needs `pre-commit`, plus a `python` with the engine and backend installed, on PATH (`pip install pre-commit -e ./engine -e "./backend[test]"`). Run `pre-commit install` once per clone to gate commits on the same hooks.
 
 The root package has no frontend test script. Live profiles, plans and safety checks need the simulator's generated game tables.
 
@@ -29,7 +29,7 @@ Read DESIGN.md before changing user-facing screens or recommendation presentatio
 
 ## Tests and Changes
 
-Add Python regression cases using `unittest` and synthetic fixtures: engine cases under `engine/melvor2sim/tests/`, API and adapter cases under `backend/tests/`. For UI changes, run `npm run lint` and `npm run build`; include a screenshot in the pull request when layout or interactions change. State which operating systems and save versions you checked for save-integration changes.
+Add Python regression cases using `unittest` and synthetic fixtures: engine cases under `engine/melvor2sim/tests/`, API and adapter cases under `backend/tests/`. For UI changes, run `npm --prefix frontend run lint` and `npm --prefix frontend run build`; include a screenshot in the pull request when layout or interactions change. State which operating systems and save versions you checked for save-integration changes.
 
 ## Commits and Pull Requests
 

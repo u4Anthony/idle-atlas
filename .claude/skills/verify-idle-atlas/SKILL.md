@@ -1,11 +1,11 @@
 ---
 name: verify-idle-atlas
-description: Launch and drive the real Idle Atlas web UI (React + Vite, Melvor Idle 2 planner) in headless Chromium to prove user-visible behavior and capture screenshots, ARIA snapshots and persisted-state evidence. Use after changing anything in src/, backend/ or the save API, or when asked to verify, demo or screenshot an Idle Atlas feature.
+description: Launch and drive the real Idle Atlas web UI (React + Vite, Melvor Idle 2 planner) in headless Chromium to prove user-visible behavior and capture screenshots, ARIA snapshots and persisted-state evidence. Use after changing anything in frontend/src/, backend/ or the save API, or when asked to verify, demo or screenshot an Idle Atlas feature.
 ---
 
 # Verify Idle Atlas
 
-Idle Atlas is a browser app with a Python backend. `python -m backend` (FastAPI, in `backend/`) serves `/api/melvor/*`, watches a Melvor save directory and holds one melvor2sim World for live data. In dev, the Vite dev server proxies `/api` to it. In production, the backend serves the `npm run build` output itself, so one process serves page and API. The skill launches either shape: `dev` (default) or `prod`.
+Idle Atlas is a browser app with a Python backend. `python -m backend` (FastAPI, in `backend/`) serves `/api/melvor/*`, watches a Melvor save directory and holds one melvor2sim World for live data. In dev, the Vite dev server proxies `/api` to it. In production, the backend serves the `npm --prefix frontend run build` output itself, so one process serves page and API. The skill launches either shape: `dev` (default) or `prod`.
 
 Everything below runs from the repo root. Helpers live in `.claude/skills/verify-idle-atlas/scripts/` (call that `$S`). Journeys (step lists the driver runs) live in `.claude/skills/verify-idle-atlas/journeys/`. The feature map in `features/` says which journey proves what.
 
@@ -20,18 +20,18 @@ source "$($S/launch.sh $RUN_ID)"    # exports RUN_ID VERIFY_MODE URL PORT API_UR
 
 `launch.sh`:
 
-- installs the app's deps (`npm ci`) and the harness's own deps (`playwright-core`, in `scripts/node_modules`, not the app's `package.json`) if missing
+- installs the app's deps (`npm ci` in `frontend/`) and the harness's own deps (`playwright-core`, in `scripts/node_modules`, not the app's `package.json`) if missing
 - picks the backend's Python: `MELVOR_PYTHON`, else the repo's `.venv/bin/python`, else `python3`. It must have `pip install -e ./engine -e "./backend[test]"`; launch stops if it can't import `backend`.
 - creates `.verify/runs/$RUN_ID/` (scratch: server logs, browser profile, empty `saves/`, and `engine-data/`) and `.verify/artifacts/$RUN_ID/` (evidence); `.verify/` is gitignored
 - gives the run its own engine data dir, `MELVOR2SIM_DATA=$RUN_DIR/engine-data`, with `tables` linked to `${VERIFY_ENGINE_TABLES:-engine/melvor2sim/data/tables}` when that exists. Two runs never share decoded-save files.
 - picks free ports in 5210-5299 (`VERIFY_PORT` fixes the page's port) and starts each server in its own process group with `MELVOR_SAVES_ROOT=$RUN_DIR/saves`. Each pid, which is also its PGID, is in `$RUN_DIR/api.pid` / `web.pid` and `run.env`.
-  - `dev`: the backend on `$API_PORT`, then vite on `$PORT` with `IDLE_ATLAS_PORT=$API_PORT`. Vite uses `scripts/vite.verify.config.js` (the repo's `vite.config.js` plus a per-run `cacheDir`) and `--bypass-lock`. Vite 8 normally refuses a second dev server for the same project, and these settings let a verification run sit beside the developer's own `npm run dev` without sharing `node_modules/.vite`.
+  - `dev`: the backend on `$API_PORT`, then vite on `$PORT` with `IDLE_ATLAS_PORT=$API_PORT`. Vite uses `scripts/vite.verify.config.js` (the repo's `frontend/vite.config.js` plus a per-run `cacheDir`) and `--bypass-lock`. Vite 8 normally refuses a second dev server for the same project, and these settings let a verification run sit beside the developer's own `npm --prefix frontend run dev` without sharing `frontend/node_modules/.vite`.
   - `prod`: `vite build` into `$RUN_DIR/dist` (log: `build.log`), then only the backend, on `$PORT`, serving that build (`--dist`). `WEB_PID` is empty.
 - prints the `run.env` path only when ready. Ready means `/` serves the page shell **and** `/api/melvor/saves`, fetched through the page's own origin, answers with `steamRoot` equal to this run's sandbox. Otherwise it prints the logs, stops whatever it started and exits non-zero.
 
 There is no database or seed step. The app starts on the built-in **Mid-Game Act 1/2** preset when its localStorage is empty, and every journey begins with `clearStorage` + `reload` to reach that baseline. The sandbox save root is empty on purpose: the player's real Melvor saves are never read.
 
-Isolation: each run has its own ports, save root, engine data dir, Vite cache and Chromium profile. Two runs side by side, plus a developer's `npm run dev`, can run together, and cleaning up a run leaves the others running. Within one run the backend serializes engine calls: one lock covers loading the save into its World and running the command.
+Isolation: each run has its own ports, save root, engine data dir, Vite cache and Chromium profile. Two runs side by side, plus a developer's `npm --prefix frontend run dev`, can run together, and cleaning up a run leaves the others running. Within one run the backend serializes engine calls: one lock covers loading the save into its World and running the command.
 
 ## Doctor
 

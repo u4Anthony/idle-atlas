@@ -3,9 +3,10 @@ repos:
     hooks:
       - id: eslint
         name: eslint
-        entry: npx eslint
+        entry: npm --prefix frontend run lint
         language: system
-        files: \.(js|jsx)$
+        files: ^frontend/.*\.(js|jsx)$
+        pass_filenames: false
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:

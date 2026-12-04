@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import adapter, saves
 
-DEFAULT_DIST = Path(__file__).resolve().parents[1] / "dist"
+DEFAULT_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 logger = logging.getLogger(__name__)
 
 

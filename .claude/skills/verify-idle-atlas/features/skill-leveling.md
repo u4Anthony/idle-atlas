@@ -33,5 +33,5 @@ Preconditions:
 
 - With no save, the browser console logs a `404 /api/melvor/plan?...` for every plan request. That's expected in the sandbox. A 500 is not.
 - `level-live-plan` and the `Best Path with Further Unlocks` table are **not verified** in a bare checkout. They need the setup in `live-save-sync.md`. Report them as skipped, and don't count fallback numbers as engine output.
-- The fallback stage numbers come from `DEFAULT_ACTIONS` in `src/App.jsx`, not from the simulator, so they can differ from engine plans.
+- The fallback stage numbers come from `DEFAULT_ACTIONS` in `frontend/src/App.jsx`, not from the simulator, so they can differ from engine plans.
 - The option labels in `Target Skill` include the level (`Mining (Lv 68)`). Select by the full label.

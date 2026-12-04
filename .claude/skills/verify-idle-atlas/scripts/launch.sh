@@ -31,8 +31,8 @@ fi
 }
 
 # Dependencies: the app's own, then the harness's (kept out of the app's package.json).
-if [[ ! -x "$REPO/node_modules/.bin/vite" ]]; then
-  (cd "$REPO" && npm ci --no-audit --no-fund >/dev/null)
+if [[ ! -x "$REPO/frontend/node_modules/.bin/vite" ]]; then
+  (cd "$REPO/frontend" && npm ci --no-audit --no-fund >/dev/null)
 fi
 if [[ ! -d "$SKILL_DIR/scripts/node_modules/playwright-core" ]]; then
   (cd "$SKILL_DIR/scripts" && npm install --no-audit --no-fund >/dev/null)
@@ -64,7 +64,7 @@ cd "$REPO"
 DIST="$RUN_DIR/no-dist"  # dev: a path with no build, so the backend serves only the API
 if [[ "$MODE" == prod ]]; then
   DIST="$RUN_DIR/dist"
-  if ! VERIFY_VITE_CACHE_DIR="$RUN_DIR/vite-cache" "$REPO/node_modules/.bin/vite" build \
+  if ! VERIFY_VITE_CACHE_DIR="$RUN_DIR/vite-cache" "$REPO/frontend/node_modules/.bin/vite" build "$REPO/frontend" \
       --config "$SKILL_DIR/scripts/vite.verify.config.js" --outDir "$DIST" --emptyOutDir >"$RUN_DIR/build.log" 2>&1; then
     echo "launch: build failed; log follows" >&2
     cat "$RUN_DIR/build.log" >&2
@@ -81,10 +81,10 @@ MELVOR_SAVES_ROOT="$RUN_DIR/saves" MELVOR2SIM_DATA="$RUN_DIR/engine-data" setsid
 ' "$RUN_DIR" "$PY" "$API_PORT" "$DIST" >"$RUN_DIR/api.log" 2>&1 < /dev/null &
 
 if [[ "$MODE" == dev ]]; then
-  # Own config + cache dir + --bypass-lock: runs coexist with each other and with `npm run dev`.
+  # Own config + cache dir + --bypass-lock: runs coexist with each other and with `npm --prefix frontend run dev`.
   IDLE_ATLAS_PORT="$API_PORT" VERIFY_VITE_CACHE_DIR="$RUN_DIR/vite-cache" setsid sh -c '
     echo $$ > "$0/web.pid"
-    exec "$1/node_modules/.bin/vite" --config "$2" --bypass-lock \
+    exec "$1/frontend/node_modules/.bin/vite" "$1/frontend" --config "$2" --bypass-lock \
       --host 127.0.0.1 --port "$3" --strictPort --clearScreen false
   ' "$RUN_DIR" "$REPO" "$SKILL_DIR/scripts/vite.verify.config.js" "$PORT" \
     >"$RUN_DIR/server.log" 2>&1 < /dev/null &
