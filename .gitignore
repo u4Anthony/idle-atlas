@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Verification runs and evidence (.claude/skills/verify-idle-atlas)
+.verify/
+.claude/settings.local.json

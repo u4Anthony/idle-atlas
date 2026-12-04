@@ -1,0 +1,103 @@
+{
+  "name": "skill-leveling",
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Skill Leveling Optimizer"
+      }
+    },
+    {
+      "note": "no save in sandbox: fallback calculation is labelled",
+      "expectVisible": {
+        "text": "No save file found (showing local fallback calculation)"
+      }
+    },
+    {
+      "note": "pick Mining",
+      "select": {
+        "label": "Target Skill"
+      },
+      "option": "Mining (Lv 68)"
+    },
+    {
+      "expectValue": {
+        "label": "Current Level"
+      },
+      "equals": "68"
+    },
+    {
+      "note": "target chip 99",
+      "click": {
+        "role": "button",
+        "name": "99 (EA Cap)"
+      }
+    },
+    {
+      "expectValue": {
+        "label": "Target Level"
+      },
+      "equals": "99"
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Time Allocation by Stage · Available Now"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "cell",
+        "name": "Lv 68 →",
+        "exact": false
+      }
+    },
+    {
+      "note": "edit current level writes back to the profile",
+      "fill": {
+        "label": "Current Level"
+      },
+      "value": "70"
+    },
+    {
+      "note": "skill picker reflects the new level",
+      "expectText": {
+        "css": "main select option:checked"
+      },
+      "contains": "Mining (Lv 70)"
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "skills.Mining.level",
+        "equals": 70
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "cell",
+        "name": "Lv 70 →",
+        "exact": false
+      }
+    },
+    {
+      "aria": "mining-70-to-99",
+      "within": {
+        "css": "main"
+      }
+    },
+    {
+      "screenshot": "mining-70-to-99",
+      "fullPage": true
+    }
+  ]
+}
