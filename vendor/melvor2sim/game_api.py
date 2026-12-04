@@ -313,7 +313,6 @@ class GameViews:
     # ------------------------------------------------------------ best XP / GP
     def best(self, p):
         w, pl = self.w, self.w.planner
-        gold = NS + "GoldPieces"
         by_gp = p.get("rank") == "gp"
         metric = "gp_hr" if by_gp else "xp_hr"
         pl.reqs.state = w.state                      # the planner moves these while it steps through levels

@@ -1063,7 +1063,7 @@ def cmd_plan(save_path: Path, skill: str, target: int, mode: str):
     if short_id(matched_skill).lower() in combat_skills:
         pinit = world.planner_init()
         loadouts = pinit.get("loadouts") or []
-        worn = next((l for l in loadouts if l.get("worn")), loadouts[0] if loadouts else None)
+        worn = next((lo for lo in loadouts if lo.get("worn")), loadouts[0] if loadouts else None)
         if worn:
             setup = worn.get("setup")
 
