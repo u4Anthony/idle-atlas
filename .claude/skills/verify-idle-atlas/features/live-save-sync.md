@@ -29,14 +29,14 @@ Preconditions for `sync-empty` and `sync-pause`:
 Preconditions for `sync-pick-save`, `sync-profile` and `sync-autosave` (unverified so far):
 
 - Copy a real save into the sandbox: `mkdir -p "$SAVES_ROOT/0/saves" && cp <save> "$SAVES_ROOT/0/saves/save_0.sav"`. Use a copy, never the player's live file.
-- `vendor/melvor2sim/data/` must exist. It is generated from an installed copy of the game (see `vendor/melvor2sim/README.md`).
-- `MELVOR_PYTHON` must point to a Python with `vendor/melvor2sim/requirements.txt` installed (including `brotli`) when you run `launch.sh`.
+- `engine/melvor2sim/data/` (or `$MELVOR2SIM_DATA`) must hold `tables/`. It is generated from an installed copy of the game (see `engine/melvor2sim/README.md`).
+- `MELVOR_PYTHON` must point to a Python with the engine installed (`pip install -e engine`, which brings `brotli`) when you run `launch.sh`.
 - Expected proof: `curl "$URL/api/melvor/profile"` returns `"ok":true`; the header shows the character badge; the sidebar heading is `Dynamic Live Engine`; `touch` on the save file is followed by a fresh `[api]`/SSE refresh in `console.log`.
 
 ## Gotchas
 
 - In the empty sandbox the pill still reads `Live Sync`: status becomes `connected` as soon as the `/api/melvor/events` stream opens, even with zero saves. The label alone doesn't prove a save is connected. Assert the save select or `Dynamic Live Engine`.
 - `/api/melvor/plan` returns 404 when there are no saves. That shows up as a console error in every Skill Leveling journey and is expected.
-- None of `vendor/melvor2sim/data/`, `brotli` or a real save exists on the machine this map was written on, so the live journeys have never run. Report them as **not verified**.
+- None of `engine/melvor2sim/data/`, `brotli` or a real save exists on the machine this map was written on, so the live journeys have never run. Report them as **not verified**.
 - The engine runs one call at a time per server. A plan request can wait behind a profile decode, so allow more than the default 10 s (`"timeoutMs"` in the journey) for live journeys.
-- Don't point `MELVOR_SAVES_ROOT` at the player's real directory for a mutating test. The app never writes saves, but the engine refreshes `vendor/melvor2sim`'s shared cache.
+- Don't point `MELVOR_SAVES_ROOT` at the player's real directory for a mutating test. The app never writes saves, but the engine refreshes its shared cache in `engine/melvor2sim/data/save/`.

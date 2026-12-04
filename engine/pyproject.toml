@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "melvor2sim"
+version = "0.1.0"
+description = "Melvor Idle 2 XP/GP calculator and simulator (Idle Atlas fork of jtwilli/melvor2sim)"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["brotli>=1.0"]
+
+[tool.setuptools]
+packages = ["melvor2sim"]
+
+[tool.setuptools.package-data]
+# Read at runtime: the browser pages (sim_server), the in-game panel (install_mod, check_mod),
+# and the example config.
+melvor2sim = ["*.html", "mod/*.gd", "mod/tools/*.gd", "config.example.json", "LICENSE"]

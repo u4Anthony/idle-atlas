@@ -11,8 +11,8 @@ import math
 import re
 from collections import defaultdict
 
-import calculator as calc
-import combat as cmb
+from . import calculator as calc
+from . import combat as cmb
 
 NS = calc.NS
 HOUR = 3_600_000

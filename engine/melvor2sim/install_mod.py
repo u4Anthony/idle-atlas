@@ -1,8 +1,8 @@
 """Install or remove the in-game panel (unofficial UI mod).
 
-    python -I install_mod.py              # install
-    python -I install_mod.py --status     # show what the mod reported last time the game ran
-    python -I install_mod.py --uninstall  # remove everything this script added
+    python -I -m melvor2sim.install_mod              # install
+    python -I -m melvor2sim.install_mod --status     # show what the mod reported last time the game ran
+    python -I -m melvor2sim.install_mod --uninstall  # remove everything this script added
 
 What install does:
   1. Copies mod/*.gd to the game's user-data folder (melvor2sim/ next to your saves).
@@ -20,8 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))  # sibling modules, also under python -I
-import paths  # noqa: E402
+from . import paths
 
 MARK = "; melvor2sim in-game panel (unofficial). Delete this file to remove it."
 OVERRIDE = MARK + '\n[autoload]\n\nMelvor2Sim="*user://melvor2sim/loader.gd"\n'
@@ -57,7 +56,7 @@ def install(exe, port):
         sys.exit(f"No permission to write {override}. Re-run this from a terminal opened as administrator.")
     print(f"wrote {override}")
     print("\nInstalled. Start the game: a new button appears at the right of the top banner."
-          "\nIf it does not, run: python -I install_mod.py --status")
+          "\nIf it does not, run: python -I -m melvor2sim.install_mod --status")
 
 
 def uninstall(exe):

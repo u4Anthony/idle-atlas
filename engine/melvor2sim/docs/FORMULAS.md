@@ -111,7 +111,7 @@ Stat names below match `stat` in `bonus_sources.json` / `active_bonuses.json`.
 
 ## Combat (verified against the fights recorded in the save)
 
-`combat.py` simulates fights with these rules; `python -I calculator.py --check-combat` compares it with your loot history.
+`combat.py` simulates fights with these rules; `python -I -m melvor2sim.calculator --check-combat` compares it with your loot history.
 
 **Stats** (each side, recomputed whenever an effect changes them)
 - Combat stat = `(base + FlatCombatStatValue) × (1 + PercentCombatStatValue)`, rounded. Level = `base + FlatCombatLevel`.

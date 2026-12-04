@@ -16,8 +16,8 @@ simulates every enemy.
 import math
 import time
 
-import calculator as calc
-import combat as cmb
+from . import calculator as calc
+from . import combat as cmb
 
 NS = cmb.NS
 HOUR = 3_600_000

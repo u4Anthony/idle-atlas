@@ -3,6 +3,8 @@ import sys
 import unittest
 from pathlib import Path
 
+# This tests the app's adapter (scripts/), which is not part of the package, so it puts the repo
+# root on the path. It belongs with the adapter and moves out of engine/ when the adapter does.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from scripts.melvor_engine import normalize_plan_result

@@ -3,8 +3,8 @@
 The save is opened read-only; nothing is written to the game folder.
 Needs: pip install brotli, and data/tables/ from build_tables.py.
 
-    python -I read_save.py                 # newest .sav, found automatically (see paths.py)
-    python -I read_save.py --save PATH     # a .sav file, or a folder to take the newest from
+    python -I -m melvor2sim.read_save                 # newest .sav, found automatically (see paths.py)
+    python -I -m melvor2sim.read_save --save PATH     # a .sav file, or a folder to take the newest from
 
 Writes data/save/player_state.json and data/save/active_bonuses.json.
 """
@@ -12,19 +12,16 @@ import argparse
 import json
 import math
 import struct
-import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
 import brotli
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling modules, also under python -I
-import paths  # noqa: E402
+from . import paths
 
-ROOT = Path(__file__).parent
-TABLES = ROOT / "data" / "tables"
-OUT = ROOT / "data" / "save"
+TABLES = paths.TABLES
+OUT = paths.SAVE
 NS = "MelvorBase:"
 SUPPORTED_VERSIONS = {31, 32}
 
@@ -792,7 +789,7 @@ def main():
             print(f"  {entity:14} " + ", ".join(f"{k}={v:+g}" for k, v in stats.items()))
     for w in state["warnings"]:
         print("WARNING:", w)
-    print(f"\nwrote {(OUT / 'player_state.json').relative_to(ROOT)}")
+    print(f"\nwrote {OUT / 'player_state.json'}")
 
 
 if __name__ == "__main__":

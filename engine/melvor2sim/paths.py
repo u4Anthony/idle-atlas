@@ -17,6 +17,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 CONFIG = ROOT / "config.local.json"
+
+# Generated data: the one place a data path is built. MELVOR2SIM_DATA overrides the default,
+# data/ next to these scripts.
+DATA_DIR = Path(os.environ.get("MELVOR2SIM_DATA") or ROOT / "data").expanduser()
+RAW = DATA_DIR / "raw"        # unpack_melvor.py: the game's data files
+TABLES = DATA_DIR / "tables"  # build_tables.py
+SAVE = DATA_DIR / "save"      # read_save.py: the decoded save
+CALC = DATA_DIR / "calc"      # calculator.py: report.html, rates.csv
 GAME_DIRS = ("Melvor Idle 2",)
 EXE_NAMES = ("Melvor2.exe",)
 SAVE_SUBDIR = Path("Games By Malcs") / "Melvor Idle 2"
@@ -150,6 +158,7 @@ def find_save(cli=None):
 if __name__ == "__main__":
     print("Steam libraries:", *steam_libraries() or ["none found"], sep="\n  ")
     print("Save folders checked:", *save_dirs(), sep="\n  ")
+    print(f"Data folder: {DATA_DIR}")
     for label, fn in (("Game", find_exe), ("Save", find_save)):
         try:
             print(f"{label}: {fn()}")

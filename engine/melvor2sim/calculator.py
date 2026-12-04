@@ -7,11 +7,11 @@ to gather or craft each input with your fastest available action is included,
 and the XP those steps give in other skills is tracked. Combat is estimated
 from the gear you have equipped.
 
-    python -I calculator.py                  # writes data/calc/report.html
-    python -I calculator.py --open           # ...and opens it in the browser
-    python -I calculator.py --top 20         # rows per skill in the report
-    python -I calculator.py --no-shop        # never buy inputs from the shop
-    python -I calculator.py --passive-free   # count Farming/Ranching produce as free
+    python -I -m melvor2sim.calculator                  # writes data/calc/report.html
+    python -I -m melvor2sim.calculator --open           # ...and opens it in the browser
+    python -I -m melvor2sim.calculator --top 20         # rows per skill in the report
+    python -I -m melvor2sim.calculator --no-shop        # never buy inputs from the shop
+    python -I -m melvor2sim.calculator --passive-free   # count Farming/Ranching produce as free
 """
 import argparse
 import csv
@@ -23,11 +23,11 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).parent
-sys.path.insert(0, str(ROOT))  # sibling modules, also under python -I
-TABLES = ROOT / "data" / "tables"
-SAVE = ROOT / "data" / "save"
-OUT = ROOT / "data" / "calc"
+from . import paths
+
+TABLES = paths.TABLES
+SAVE = paths.SAVE
+OUT = paths.CALC
 NS = "MelvorBase:"
 HOUR = 3_600_000
 PASSIVE_TYPES = {"FarmingRecipe", "GrainMillRecipe", "RanchingAnimal"}
@@ -1209,9 +1209,9 @@ def main():
 
     for p in (TABLES / "actions.json", SAVE / "player_state.json", SAVE / "active_bonuses.json"):
         if not p.exists():
-            sys.exit(f"missing {p} - run build_tables.py and read_save.py first")
-    import combat as combat_mod
-    import report as report_mod
+            sys.exit(f"missing {p} - run `python -I -m melvor2sim.build_tables` and `python -I -m melvor2sim.read_save` first")
+    from . import combat as combat_mod
+    from . import report as report_mod
 
     actions = load(TABLES / "actions.json")
     state = load(SAVE / "player_state.json")

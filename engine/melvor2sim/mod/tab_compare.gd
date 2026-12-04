@@ -43,7 +43,7 @@ func build() -> void:
 	var picker_script = panel.script_named("item_picker.gd")
 	if card_script == null or chart_script == null or picker_script == null:
 		add_child(ui.wrapped("A Compare script (gear_card.gd, bar_chart.gd or item_picker.gd) is missing or has an error. " +
-			"Run install_mod.py again.", ui.BAD))
+			"Run python -I -m melvor2sim.install_mod again.", ui.BAD))
 		return
 
 	# --- left: the setups
