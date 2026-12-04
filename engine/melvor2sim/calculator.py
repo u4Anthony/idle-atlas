@@ -398,9 +398,32 @@ class Rates:
         base = a["base_xp"] if base is None else base
         return (base + self.b.total(a, "FlatXPGained", extra=extra)) * (1 + self.b.total(a, "PercentXPGained", extra=extra))
 
+    def bonuses_for(self, a):
+        """Active bonus rows that apply to this action, for display next to a planned step."""
+        rows = self.b.rows.get(a["skill"], []) + self.b.rows.get("*", [])
+        out = []
+        for b in rows:
+            if self.b._match(b.get("context") or {}, a, None):
+                out.append(dict(
+                    stat=b["stat"],
+                    value=b.get("effective_value", b["value"]),
+                    source=b.get("source_name") or b.get("source_id") or "",
+                    source_type=b.get("source_type") or "",
+                ))
+        return out
+
     def compute(self, a):
         fn = getattr(self, "r_" + a["type"], None)
-        return fn(a) if fn else None
+        if not fn:
+            return None
+        if a.get("outputs"):
+            # Product Chance is a probability: a data value above 1 guarantees one roll, not extra items.
+            a = dict(a)
+            a["outputs"] = [
+                dict(o, chance=1.0 if o.get("chance") is None else min(1.0, max(0.0, float(o["chance"]))))
+                for o in a["outputs"]
+            ]
+        return fn(a)
 
     # artisan: Smithing, Crafting, Fletching, Runecrafting, Beastcrafting
     def r_ArtisanRecipe(self, a):
@@ -978,7 +1001,7 @@ def action_rates(actions, state, bonuses, reqs, calc=None, quests=False):
         if r is None or not r["ms"]:
             continue
         r.update(key=a["key"], skill=a["skill"], name=a["name"], level_req=a["level_req"] or 1,
-                 xp_split={a["skill"]: r["xp"]})
+                 xp_split={a["skill"]: r["xp"]}, bonuses=calc.bonuses_for(a))
         if gate:
             r["quest"] = gate
         rates[a["key"]] = r
@@ -1100,11 +1123,34 @@ def chain_row(key, rates, best, sources, item_name, price, gold, state=None, unc
         uncosted=sorted(uncosted)), None
 
 
-def action_summary(key, rates, best, sources, price, gold, state=None):
+def passive_supply_rates(passive_rows):
+    """item -> units per hour from one passive producer (one Farming plot or Ranching animal).
+
+    Grain Mill recipes have no timer; their throughput follows the passive supply of their inputs through
+    the instant converter in the chain, so only interval-based producers are listed here.
+    """
+    supply = {}
+    for a in passive_rows:
+        ms = a.get("interval_ms")
+        if not ms:
+            continue
+        for o in a.get("outputs", []):
+            chance = o.get("chance", 1.0)
+            chance = 1.0 if chance is None else min(1.0, max(0.0, float(chance)))
+            rate = o["qty"] * chance * HOUR / ms
+            supply[o["item"]] = max(supply.get(o["item"], 0.0), rate)
+    return supply
+
+
+def action_summary(key, rates, best, sources, price, gold, state=None, passive_supply=None):
     """Idle Atlas's numbers for one action (rates[key]): the action on its own, and the same action with its
     full input chain from a standing start (chain_row and expand). Seconds and GP are per completion unless
     the name says per hour. Item ids are the engine's. When an input has no source, the chain numbers are
-    None and `missing` names the item."""
+    None and `missing` names the item.
+
+    With `passive_supply` (item -> units/hour from one plot/animal), `active_gp_hr` is the rate while you
+    actively play and `sustained_gp_hr` is the continuous rate after passive supply bottlenecks it.
+    """
     r = rates[key]
     interval = r["ms"] / 1000
     xp = r["xp"]
@@ -1117,6 +1163,7 @@ def action_summary(key, rates, best, sources, price, gold, state=None):
         inputs_per_action={it: n for it, n in r["inputs"].items() if n > 0},
         self_xp_hr=None, net_gp_per_action=None, net_gp_hr=None, upstream_s=None, cycle_s=None,
         shop_cost_per_action=None, raw_per_action=None, missing=None,
+        active_gp_hr=None, sustained_gp_hr=None, passive_inputs=None,
     )
     row, missing = chain_row(key, rates, best, sources, str, price, gold, state=state)
     if missing:
@@ -1127,16 +1174,128 @@ def action_summary(key, rates, best, sources, price, gold, state=None):
     for it, n in list(shop.items()) + list(passive.items()):
         raw[it] += n
     cycle = 3600 / row["per_hr"]
+    net_gp_per_action = row["gp_hr"] / row["per_hr"]
     out.update(
         self_xp_hr=row["xp_hr"],
-        net_gp_per_action=row["gp_hr"] / row["per_hr"],
+        net_gp_per_action=net_gp_per_action,
         net_gp_hr=row["gp_hr"],
         upstream_s=cycle - interval,
         cycle_s=cycle,
         shop_cost_per_action=row["shop_cost_hr"] / row["per_hr"],
         raw_per_action=dict(raw),
+        active_gp_hr=row["gp_hr"],
+        passive_inputs=dict(passive),
     )
+    if passive_supply is not None:
+        sustained = row["per_hr"]
+        for it, n in passive.items():
+            if n <= 0:
+                continue
+            supply = passive_supply.get(it, 0.0)
+            if supply <= 0:
+                sustained = 0.0
+                break
+            sustained = min(sustained, supply / n)
+        out["sustained_gp_hr"] = sustained * net_gp_per_action
     return out
+
+
+def plan_action(key, rates, best, sources, price, gold, state=None, stock=None, quantity=1.0,
+                item_name=str, use_final_stock=True):
+    """Plan `quantity` units of key's sellable output from raw resources plus free `stock`.
+
+    Walks the same chain as action_summary from the final action back to raw sources. At each step the
+    unprotected bank stock is used first; only the missing quantity is crafted, bought or gathered, so
+    upstream requirements shrink with it. Returns per-step item quantities and times, or None when the
+    chain has no source. `quantity` counts final output items (actions when the action has no item output).
+    """
+    r = rates[key]
+    steps, shop, passive, missing = expand(key, rates, best)
+    if missing:
+        return None
+    stock = defaultdict(float, {it: float(q) for it, q in (stock or {}).items() if q > 0})
+    outputs = {it: q for it, q in r["outputs"].items() if q > 0}
+    priced = [it for it in outputs if price(it) > 0]
+    final_item = priced[0] if priced else next(iter(outputs), None)
+    final_per_action = outputs.get(final_item, 1.0) if final_item else 1.0
+    need = defaultdict(float)
+    if final_item:
+        need[final_item] = float(quantity)
+    else:
+        need[key] = float(quantity)
+
+    # Raw sources first, then upstream actions and finally the requested action, so the reverse pass
+    # below meets downstream consumers before the steps that feed them.
+    nodes = []
+    for it in shop:
+        kind, cost = sources[it]
+        nodes.append(dict(key=f"Shop/{it}", name=f"Buy {item_name(it)}", skill="Shop", kind="shop",
+                          ms=0, inputs={}, outputs={it: 1.0}, unit_cost=cost, bonuses=[]))
+    for it in passive:
+        kind, cost = sources[it]
+        nodes.append(dict(key=f"{kind}/{it}", name=item_name(it), skill=kind.title(), kind=kind,
+                          ms=0, inputs={}, outputs={it: 1.0}, unit_cost=cost, bonuses=[]))
+    for k in steps:
+        sr = rates[k]
+        nodes.append(dict(key=k, name=sr["name"], skill=sr["skill"], level_req=sr["level_req"],
+                          kind="action", ms=sr["ms"], inputs=sr["inputs"], outputs=sr["outputs"],
+                          bonuses=sr.get("bonuses", []), final=k == key))
+
+    rows = []
+    total_seconds = 0.0
+    shop_cost = 0.0
+    final_bank = 0.0
+    for node in reversed(nodes):
+        out = {it: q for it, q in node["outputs"].items() if q > 0}
+        if node.get("final") and not final_item:
+            primary = None
+            required = need.get(key, 0.0)
+            bank_used = 0.0
+            completions = required
+        else:
+            primary = None
+            ratio = 0.0
+            for it, q in out.items():
+                r_need = need.get(it, 0.0) / q if q > 0 else 0.0
+                if r_need > ratio:
+                    primary, ratio = it, r_need
+            required = ratio * out[primary] if primary else 0.0
+            bank_used = 0.0
+            if primary and (use_final_stock or not node.get("final")):
+                bank_used = min(stock.get(primary, 0.0), required)
+                if bank_used:
+                    stock[primary] -= bank_used
+            remaining = required - bank_used
+            completions = remaining / out[primary] if primary else 0.0
+        if node.get("final"):
+            final_bank = bank_used
+        if node["kind"] == "shop":
+            shop_cost += completions * node.get("unit_cost", 0.0)
+            seconds = 0.0
+        elif node["kind"] == "passive":
+            seconds = 0.0
+        else:
+            seconds = completions * node["ms"] / 1000.0
+            total_seconds += seconds
+            for it, n in node["inputs"].items():
+                if n > 0 and completions:
+                    need[it] += completions * n
+        rows.append(dict(
+            key=node["key"], name=node["name"], skill=node["skill"], kind=node["kind"],
+            item=primary, item_name=item_name(primary) if primary else None,
+            required=required, bank_used=bank_used,
+            remaining=completions * (out.get(primary, 1.0) if primary else 1.0),
+            completions=completions, seconds_each=node["ms"] / 1000.0, seconds=seconds,
+            bonuses=node.get("bonuses", []), final=node.get("final", False),
+        ))
+    rows.reverse()
+    return dict(
+        key=key, name=r["name"], skill=r["skill"], item=final_item,
+        item_name=item_name(final_item) if final_item else None,
+        item_per_action=final_per_action, requested=quantity, bank_item_used=final_bank,
+        actions=(quantity - final_bank) / final_per_action if final_item else quantity,
+        seconds=total_seconds, shop_cost=shop_cost, steps=rows,
+    )
 
 
 def custom_rate(key, name, skill, base_xp, interval_ms, gp, bonuses, gold):

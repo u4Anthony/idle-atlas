@@ -46,7 +46,11 @@ def name_of(v):
 
 
 def io(item, qty, chance=1.0, per="action", **extra):
-    """One input/output line. expected_qty is per `per` event."""
+    """One input/output line. expected_qty is per `per` event.
+
+    Chance is a probability, so values above 1 guarantee one roll rather than multiplying the product.
+    """
+    chance = 1.0 if chance is None else min(1.0, max(0.0, float(chance)))
     row = {"item": item, "qty": qty, "chance": chance, "expected_qty": round(qty * chance, 6), "per": per}
     row.update(extra)
     return row

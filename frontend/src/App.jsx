@@ -515,6 +515,7 @@ export default function App() {
                   state={state}
                   allActions={allActions}
                   items={activeItems}
+                  fetchGoldPlan={liveSync.fetchGoldPlan}
                 />
               )}
               {activeTab === 'afk' && (

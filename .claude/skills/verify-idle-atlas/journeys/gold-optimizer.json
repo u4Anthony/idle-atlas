@@ -37,10 +37,123 @@
       }
     },
     {
+      "note": "current GP counts toward the target by default",
+      "expectAttr": {
+        "role": "button",
+        "name": "Target total gold"
+      },
+      "attr": "aria-pressed",
+      "equals": "true"
+    },
+    {
+      "note": "switch to an amount to earn, ignoring current GP",
+      "click": {
+        "role": "button",
+        "name": "Gold to earn"
+      }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Gold to earn"
+      },
+      "attr": "aria-pressed",
+      "equals": "true"
+    },
+    {
+      "expectText": {
+        "css": "main"
+      },
+      "contains": "is ignored; earn the full target amount."
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Target total gold"
+      }
+    },
+    {
+      "note": "active skill time is the default rate basis",
+      "expectAttr": {
+        "role": "button",
+        "name": "Active Skill Time"
+      },
+      "attr": "aria-pressed",
+      "equals": "true"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Sustained (24/7)"
+      }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Sustained (24/7)"
+      },
+      "attr": "aria-pressed",
+      "equals": "true"
+    },
+    {
+      "expectText": {
+        "css": "main"
+      },
+      "contains": "Limits GP/hr to one plot or animal per passive ingredient"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Active Skill Time"
+      }
+    },
+    {
+      "note": "bank-assisted planning is opt-in",
+      "click": {
+        "role": "button",
+        "name": "Use Bank Items"
+      }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Use Bank Items"
+      },
+      "attr": "aria-pressed",
+      "equals": "true"
+    },
+    {
+      "expectVisible": {
+        "role": "button",
+        "name": "Resources & path"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Use Bank Items"
+      }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Use Bank Items"
+      },
+      "attr": "aria-pressed",
+      "equals": "false"
+    },
+    {
       "note": "set goal 1M",
       "click": {
         "role": "button",
         "name": "1M"
+      }
+    },
+    {
+      "note": "each rate carries its full production time",
+      "expectVisible": {
+        "role": "columnheader",
+        "name": "Full Cycle"
       }
     },
     {

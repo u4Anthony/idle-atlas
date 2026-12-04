@@ -278,7 +278,9 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
     # Compute exact, sustainable chains for currently unlocked and future actions.
     live_by_key = {}
     summaries_by_key = {}
+    gold_summaries_by_key = {}
     future_chain_rows_by_key = {}
+    future_gold_summaries_by_key = {}
     from melvor2sim import calculator
 
     state = world.state
@@ -287,7 +289,7 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
     if bonuses is not None:
         with contextlib.redirect_stdout(io.StringIO()):
             calc = calculator.Rates(state, bonuses, reqs)
-            current_rates, _, _ = calculator.action_rates(raw_actions, state, bonuses, reqs, calc)
+            current_rates, current_passive, _ = calculator.action_rates(raw_actions, state, bonuses, reqs, calc)
             live_by_key = current_rates
             item_name = world.name
             price = world.price
@@ -327,6 +329,17 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
                                 level_req=act.get("level_req") or 1, xp_split={act["skill"]: rate["xp"]})
                     all_rates[act["key"]] = rate
             summaries_by_key = action_summaries(all_rates, sources, best, price, state)
+            gold_rates = {
+                key: {**rate, "inputs": dict(rate["inputs"]), "outputs": dict(rate["outputs"])}
+                for key, rate in current_rates.items()
+            }
+            gold_sources, gold_best = chain_sources(
+                gold_rates, reqs, passive_rows=current_passive, passive_free=True
+            )
+            gold_supply = calculator.passive_supply_rates(current_passive)
+            gold_summaries_by_key = action_summaries(
+                gold_rates, gold_sources, gold_best, price, state, passive_supply=gold_supply
+            )
             unit_seconds.update({
                 normalize_item_id(item): ms / 1000.0
                 for item, (ms, _) in best.items()
@@ -342,8 +355,22 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
                 skill_info["xp"] = max(float(skill_info.get("xp", 0) or 0), float(future_xp))
             future_reqs = calculator.Requirements(future_state)
             future_reqs.assume_unlocks = True
-            future_rates, _, _ = calculator.action_rates(raw_actions, future_state, bonuses, future_reqs)
+            future_rates, future_passive, _ = calculator.action_rates(
+                raw_actions, future_state, bonuses, future_reqs
+            )
             future_chain_rows_by_key = chain_rows(future_rates, future_reqs, future_state)
+            future_gold_rates = {
+                key: {**rate, "inputs": dict(rate["inputs"]), "outputs": dict(rate["outputs"])}
+                for key, rate in future_rates.items()
+            }
+            future_gold_sources, future_gold_best = chain_sources(
+                future_gold_rates, future_reqs, passive_rows=future_passive, passive_free=True
+            )
+            future_gold_supply = calculator.passive_supply_rates(future_passive)
+            future_gold_summaries_by_key = action_summaries(
+                future_gold_rates, future_gold_sources, future_gold_best, price, future_state,
+                passive_supply=future_gold_supply,
+            )
 
     # Also try world.game.view('best_gp') / ('best_xp') if available on sim_server.World
     game_views = {}
@@ -390,7 +417,12 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
                 oid = extract_field(first_out, "item", "id", "item_id")
                 if oid:
                     output_item = normalize_item_id(oid)
-                    output_qty = float(extract_field(first_out, "expected_qty", "qty", "quantity", "amount", default=1) or 1)
+                    raw_qty = float(extract_field(first_out, "qty", "quantity", "amount", default=1) or 1)
+                    expected_qty = float(extract_field(
+                        first_out, "expected_qty", "qty", "quantity", "amount", default=raw_qty
+                    ) or raw_qty)
+                    # Chance is a probability: an old table may still carry 2 for a guaranteed single roll.
+                    output_qty = min(expected_qty, raw_qty) if raw_qty >= 0 else expected_qty
 
         # Match live rate & chain row if computed
         key_candidates = [action_key, raw_id, f"{skill}:{raw_id}", f"{skill}:{short_id(raw_id)}", (skill, raw_id), (skill, short_id(raw_id))]
@@ -409,6 +441,12 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
         if live_xp_hr is None and live_interval > 0 and live_xp > 0:
             live_xp_hr = (live_xp / live_interval) * 3600.0
 
+        gold_summary = next(
+            (gold_summaries_by_key[k] for k in key_candidates if k in gold_summaries_by_key), None
+        )
+        future_gold_summary = next(
+            (future_gold_summaries_by_key[k] for k in key_candidates if k in future_gold_summaries_by_key), None
+        )
         future_chain_row = next(
             (future_chain_rows_by_key[k] for k in key_candidates if k in future_chain_rows_by_key), None
         )
@@ -464,33 +502,65 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
             "unlocked": unlocked,
             "unlockRequirements": unlock_requirements,
             "rates": action_rates_json(summary) if summary is not None else None,
+            "goldRates": gold_rates_json(gold_summary),
+            "futureGoldRates": gold_rates_json(future_gold_summary),
         })
 
     return out_actions
 
 
-def chain_sources(rates, requirements, shop_purchases=None):
+def chain_sources(rates, requirements, shop_purchases=None, passive_rows=(), passive_free=False):
     """The engine's zero-time sources (GP shop orders, bank, passive) and each item's fastest chain.
 
     Farmed/passive produce is finite and takes real growth time, so it isn't a free, unlimited ingredient in a
-    sustained gold rate. GP is the engine's currency id (calculator.GOLD), whatever the save calls it."""
+    sustained gold rate unless `passive_free` asks for the active-time view. GP is the engine's currency id
+    (calculator.GOLD), whatever the save calls it."""
     from melvor2sim import calculator
 
-    sources = calculator.zero_time_sources(requirements, calculator.GOLD, rates=rates, shop_purchases=shop_purchases)
+    sources = calculator.zero_time_sources(
+        requirements, calculator.GOLD, rates=rates, shop_purchases=shop_purchases,
+        passive_rows=passive_rows, passive_free=passive_free,
+    )
     best = calculator.solve_chains(rates, sources)
     if calculator.drop_unsourced_supplies(rates, best):
         best = calculator.solve_chains(rates, sources)
     return sources, best
 
 
-def action_summaries(rates, sources, best, price, state):
+def action_summaries(rates, sources, best, price, state, passive_supply=None):
     """The engine's action_summary for every action in `rates` (converters aside), from chain_sources."""
     from melvor2sim import calculator
 
     return {
-        key: calculator.action_summary(key, rates, best, sources, price, calculator.GOLD, state=state)
+        key: calculator.action_summary(
+            key, rates, best, sources, price, calculator.GOLD, state=state, passive_supply=passive_supply
+        )
         for key, rate in rates.items()
         if not rate.get("converter")
+    }
+
+
+def gold_rates_json(summary: dict | None) -> dict | None:
+    """The two gold-rate views for a gold action: active play and continuous passive-limited supply."""
+    if summary is None:
+        return None
+
+    def number(value):
+        return round(value, 2) if isinstance(value, (int, float)) and math.isfinite(value) else None
+
+    def items(d):
+        out = {}
+        for item, qty in (d or {}).items():
+            key = normalize_item_id(item)
+            out[key] = out.get(key, 0.0) + qty
+        return out
+
+    return {
+        "activeGpHr": number(summary["active_gp_hr"]),
+        "sustainedGpHr": number(summary["sustained_gp_hr"]),
+        "activeCycleSec": number(summary["cycle_s"]),
+        "netGpPerAction": number(summary["net_gp_per_action"]),
+        "passiveInputs": items(summary["passive_inputs"]),
     }
 
 
@@ -1164,6 +1234,191 @@ def cmd_rates(world, custom_actions: list) -> dict:
         )
         out[action["id"]] = action_rates_json(summary)
     return {"ok": True, "rates": out}
+
+
+def gold_rate_context(world, future=False):
+    """(rates, sources, best, state, passive supply) for gold planning, current or max-level what-if.
+
+    Passive Farming/Ranching produce is a free, zero-time ingredient for the active-time view; the supply
+    map (one plot/animal per item) is what limits the sustained, continuous view.
+    """
+    from melvor2sim import calculator
+
+    raw_actions = []
+    actions_path = TABLES_DIR / "actions.json"
+    if actions_path.exists():
+        raw_actions = json.loads(actions_path.read_text(encoding="utf-8"))
+    state = world.state
+    bonuses = getattr(world, "bonuses", None)
+    reqs = calculator.Requirements(state)
+    calc = None if future else calculator.Rates(state, bonuses, reqs)
+    if future:
+        planner_module = sys.modules[world.planner.__class__.__module__]
+        max_level = planner_module.MAX_LEVEL
+        state = copy.deepcopy(state)
+        future_xp = planner_module.XP[max_level]
+        for info in state.get("skills", {}).values():
+            info["level"] = max_level
+            info["xp"] = max(float(info.get("xp", 0) or 0), float(future_xp))
+        reqs = calculator.Requirements(state)
+        reqs.assume_unlocks = True
+    rates, passive, _ = calculator.action_rates(raw_actions, state, bonuses, reqs, calc)
+    sources, best = chain_sources(rates, reqs, passive_rows=passive, passive_free=True)
+    supply = calculator.passive_supply_rates(passive)
+    return rates, sources, best, state, supply
+
+
+def cmd_gold_plan(world, requests: list, target_gp: float, stock: dict, context_cache: dict | None = None) -> dict:
+    """Target quantities and full resource paths for gold methods.
+
+    `requests` are {key, future} engine action keys. `stock` is the caller's unprotected bank as
+    engine item ids; it is used as free ingredients, never as a sale-value cost. The requested target
+    is already the amount still to earn (the caller applies the gold-basis mode).
+    """
+    from melvor2sim import calculator
+
+    gold = calculator.GOLD
+    contexts = {} if context_cache is None else context_cache
+    context_stocks = {}
+    plans = {}
+
+    def rnd(value, places=4):
+        return round(value, places) if isinstance(value, (int, float)) and math.isfinite(value) else value
+
+    def normalize_stock(raw, rates, sources):
+        """The frontend's item catalog uses short ids (items.csv); engine chains use namespaced ids."""
+        ids = set(sources)
+        for rate in rates.values():
+            ids.update(rate["inputs"])
+            ids.update(rate["outputs"])
+        by_short = {short_id(item): item for item in ids}
+        out = {}
+        for item, qty in (raw or {}).items():
+            if not isinstance(qty, (int, float)) or qty <= 0:
+                continue
+            full = item if item in ids else by_short.get(short_id(item))
+            if full:
+                out[full] = out.get(full, 0.0) + qty
+        return out
+
+    for request in requests:
+        key = request.get("key")
+        future = bool(request.get("future"))
+        if not key:
+            continue
+        if future not in contexts:
+            contexts[future] = gold_rate_context(world, future)
+        if future not in context_stocks:
+            context_stocks[future] = normalize_stock(stock, contexts[future][0], contexts[future][1])
+        rates, sources, best, state, passive_supply = contexts[future]
+        available_stock = context_stocks[future]
+        if key not in rates:
+            plans[key] = None
+            continue
+        summary = calculator.action_summary(
+            key, rates, best, sources, world.price, gold, state=state, passive_supply=passive_supply
+        )
+        probe = calculator.plan_action(
+            key, rates, best, sources, world.price, gold, state=state, stock={}, quantity=1,
+            item_name=world.name, use_final_stock=False,
+        )
+        if probe is None:
+            plans[key] = None
+            continue
+        item = probe["item"]
+        per_action = probe["item_per_action"] or 1.0
+        net = summary["net_gp_per_action"]
+        if not isinstance(net, (int, float)) or not math.isfinite(net):
+            net = summary["gross_gp_per_action"] or 0.0
+        if item:
+            unit = world.price(item)
+            if unit <= 0 and per_action:
+                unit = net / per_action
+        else:
+            unit = summary["gross_gp_per_action"] or net
+        if not isinstance(unit, (int, float)) or not math.isfinite(unit) or unit <= 0:
+            plans[key] = None
+            continue
+
+        items_to_sell = int(math.ceil(target_gp / unit)) if target_gp > 0 else 0
+        bank_final = min(float(available_stock.get(item, 0)), items_to_sell) if item else 0.0
+        to_craft = max(0, items_to_sell - bank_final)
+        plan = calculator.plan_action(
+            key, rates, best, sources, world.price, gold, state=state, stock=available_stock,
+            quantity=to_craft, item_name=world.name, use_final_stock=False,
+        )
+        if plan is None:
+            plans[key] = None
+            continue
+        actions = plan["actions"]
+        total_net = actions * net + bank_final * unit
+        seconds = plan["seconds"]
+        instant = seconds <= 0 and total_net > 0
+        gp_hr = None if instant else (total_net / (seconds / 3600) if seconds > 0 else 0.0)
+        if gp_hr is not None and not math.isfinite(gp_hr):
+            instant, gp_hr = True, None
+        sustained_seconds = seconds
+        for step in plan["steps"]:
+            if step["kind"] != "passive" or step["remaining"] <= 1e-9:
+                continue
+            supply = passive_supply.get(step["item"], 0.0)
+            if supply <= 0:
+                sustained_seconds = None
+                break
+            sustained_seconds = max(sustained_seconds, step["remaining"] / supply * 3600)
+        sustained_gp_hr = 0.0
+        if sustained_seconds is not None and total_net > 0:
+            sustained_gp_hr = total_net / (sustained_seconds / 3600) if sustained_seconds > 0 else None
+        sustained_instant = sustained_seconds == 0 and total_net > 0
+        if sustained_gp_hr is not None and not math.isfinite(sustained_gp_hr):
+            sustained_instant, sustained_gp_hr = True, None
+        net_gp_hr = summary["net_gp_hr"]
+        if not isinstance(net_gp_hr, (int, float)) or not math.isfinite(net_gp_hr):
+            net_gp_hr = None
+        steps = [
+            {
+                "key": step["key"],
+                "name": step["name"],
+                "skill": step["skill"],
+                "kind": step["kind"],
+                "item": step["item"],
+                "itemName": step["item_name"],
+                "required": rnd(step["required"]),
+                "bankUsed": rnd(step["bank_used"]),
+                "remaining": rnd(step["remaining"]),
+                "completions": rnd(step["completions"]),
+                "secondsEach": rnd(step["seconds_each"]),
+                "seconds": rnd(step["seconds"]),
+                "bonuses": step.get("bonuses", []),
+                "final": step["final"],
+            }
+            for step in plan["steps"]
+            if step["required"] > 1e-9 or step["bank_used"] > 1e-9
+        ]
+        plans[key] = {
+            "key": key,
+            "future": future,
+            "item": item,
+            "itemName": world.name(item) if item else None,
+            "itemPerAction": rnd(per_action),
+            "unitPrice": rnd(unit),
+            "itemsToSell": items_to_sell,
+            "fromBank": rnd(bank_final),
+            "toCraft": rnd(to_craft),
+            "actions": rnd(actions),
+            "seconds": rnd(seconds),
+            "activeSeconds": rnd(seconds),
+            "sustainedSeconds": rnd(sustained_seconds) if sustained_seconds is not None else None,
+            "instant": instant,
+            "sustainedInstant": sustained_instant,
+            "gpPerHour": rnd(gp_hr, 2) if gp_hr is not None else None,
+            "activeGpHr": rnd(gp_hr, 2) if gp_hr is not None else None,
+            "sustainedGpHr": rnd(sustained_gp_hr, 2) if sustained_gp_hr is not None else 0.0,
+            "netGpHr": rnd(net_gp_hr, 2) if net_gp_hr is not None else None,
+            "shopCost": rnd(plan["shop_cost"]),
+            "steps": steps,
+        }
+    return {"ok": True, "plans": plans}
 
 
 def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "auto",

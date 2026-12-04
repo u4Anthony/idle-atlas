@@ -1,5 +1,6 @@
 """POST /api/melvor/rates, GET /api/melvor/afk and /plan's target range, the profile's GP chains and pets, with a
 stand-in World and synthetic profiles (no game tables)."""
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -113,6 +114,75 @@ class ProfileGoldTests(unittest.TestCase):
         self.assertIsNone(summaries["Crafting/Leather"]["missing"])
         self.assertEqual(summaries["Crafting/Leather"]["shop_cost_per_action"], 5)
         self.assertAlmostEqual(summaries["Crafting/Leather"]["net_gp_hr"], (7 - 5) * 1800)
+
+
+class GoldPlanTests(unittest.TestCase):
+    def test_target_quantity_uses_sale_price_and_bank_ingredients_shrink_the_path(self):
+        ore, coal, bar, plate = (f"MelvorBase:{x}" for x in ("IronOre", "Coal", "IronsteelBar", "IronsteelPlatebody"))
+        prices = {ore: 1, coal: 1, bar: 66, plate: 753}
+
+        def calc_rate(key, skill, ms, inputs=None, outputs=None):
+            return dict(key=key, skill=skill, name=key, level_req=1, ms=ms, xp=0, xp_split={skill: 0},
+                        inputs=inputs or {}, outputs=outputs or {}, currency={}, detail="")
+
+        rates = {
+            "Mining/IronOre": calc_rate("Mining/IronOre", "Mining", 3000, outputs={ore: 1}),
+            "Mining/Coal": calc_rate("Mining/Coal", "Mining", 3000, outputs={coal: 1}),
+            "Smithing/IronsteelBar": calc_rate("Smithing/IronsteelBar", "Smithing", 2500,
+                                               {ore: 3, coal: 1}, {bar: 1}),
+            "Smithing/IronsteelPlatebody": calc_rate("Smithing/IronsteelPlatebody", "Smithing", 18000,
+                                                     {bar: 5}, {plate: 1}),
+        }
+        best = calculator.solve_chains(rates, {})
+        world = SimpleNamespace(price=lambda item: prices.get(item, 0), name=lambda item: item.split(":")[-1])
+        with mock.patch.object(adapter, "gold_rate_context", return_value=(rates, {}, best, {}, {})):
+            result = adapter.cmd_gold_plan(
+                world, [{"key": "Smithing/IronsteelPlatebody", "future": False}],
+                500_000, {bar: 100},
+            )
+        plan = result["plans"]["Smithing/IronsteelPlatebody"]
+        self.assertEqual(plan["itemsToSell"], math.ceil(500_000 / 753))
+        self.assertEqual(plan["fromBank"], 0)
+        steps = {step["key"]: step for step in plan["steps"]}
+        bars_needed = plan["itemsToSell"] * 5
+        self.assertEqual(steps["Smithing/IronsteelBar"]["required"], bars_needed)
+        self.assertEqual(steps["Smithing/IronsteelBar"]["bankUsed"], 100)
+        self.assertEqual(steps["Mining/IronOre"]["required"], (bars_needed - 100) * 3)
+        self.assertEqual(steps["Mining/Coal"]["required"], bars_needed - 100)
+
+        # Final items already in the bank count toward the target and are not crafted again.
+        with mock.patch.object(adapter, "gold_rate_context", return_value=(rates, {}, best, {}, {})):
+            stocked = adapter.cmd_gold_plan(
+                world, [{"key": "Smithing/IronsteelPlatebody", "future": False}],
+                500_000, {plate: 10, bar: 100},
+            )["plans"]["Smithing/IronsteelPlatebody"]
+        self.assertEqual(stocked["fromBank"], 10)
+        self.assertEqual(stocked["toCraft"], stocked["itemsToSell"] - 10)
+        stocked_steps = {step["key"]: step for step in stocked["steps"]}
+        self.assertEqual(stocked_steps["Smithing/IronsteelBar"]["required"], stocked["toCraft"] * 5)
+
+    def test_sustained_plan_uses_passive_supply(self):
+        chicken, sandwich = "MelvorBase:RawChicken", "MelvorBase:Sandwich"
+        rates = {
+            "Cooking/Sandwich": dict(
+                key="Cooking/Sandwich", skill="Cooking", name="Sandwich", level_req=1, ms=6000, xp=0,
+                xp_split={"Cooking": 0}, inputs={chicken: 1}, outputs={sandwich: 1}, currency={}, detail="",
+            ),
+        }
+        sources = {chicken: ("passive", 0.0)}
+        best = calculator.solve_chains(rates, sources)
+        world = SimpleNamespace(price=lambda item: {sandwich: 100}.get(item, 0),
+                                name=lambda item: item.split(":")[-1])
+        with mock.patch.object(adapter, "gold_rate_context",
+                               return_value=(rates, sources, best, {}, {chicken: 1.0})):
+            plan = adapter.cmd_gold_plan(
+                world, [{"key": "Cooking/Sandwich", "future": False}], 1_000, {}
+            )["plans"]["Cooking/Sandwich"]
+        self.assertEqual(plan["itemsToSell"], 10)
+        self.assertEqual(plan["activeSeconds"], 60)
+        self.assertEqual(plan["sustainedSeconds"], 36_000)
+        self.assertEqual(plan["activeGpHr"], 60_000)
+        self.assertEqual(plan["sustainedGpHr"], 100)
 
 
 class RatesJsonTests(unittest.TestCase):
