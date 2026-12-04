@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from melvor2sim import calculator, planner
+from melvor2sim import build_tables, calculator, planner
 
 GOLD = "MelvorBase:GoldPieces"
 ORE = "MelvorBase:CopperOre"
@@ -41,6 +41,7 @@ def stub_rates(bonus_rows, levels=None, thieving=None):
     calc.state, calc.reqs = {}, StubReqs(levels or {})
     calc.b = calculator.Bonuses(bonus_rows, include_uncertain=False)
     calc.items, calc.thieving, calc.extra_stealth = {}, thieving or {}, 0
+    calc.mining, calc.stone_items = {}, []
     return calc
 
 
@@ -76,6 +77,124 @@ class ActionSummaryTests(unittest.TestCase):
         self.assertEqual(s["gross_gp_per_action"], 10)
         # The bar sells for 10 and the chain sells nothing else: the ore is used up, not sold.
         self.assertAlmostEqual(s["net_gp_per_action"], 10)
+
+    def test_full_chain_time_includes_every_step_and_bonus(self):
+        """Gold Ruby Amulet: 2 gold ore + 1 uncut ruby, mined, smithed/cut, then crafted.
+
+        Each step uses its own bonus-adjusted interval; the final recipe's five crafting steps count too.
+        """
+        ore, uncut, bar, ruby, amulet = (
+            "MelvorBase:GoldOre", "MelvorBase:UncutRuby", "MelvorBase:GoldBar",
+            "MelvorBase:Ruby", "MelvorBase:GoldRubyAmulet",
+        )
+        calc = stub_rates([
+            bonus("PercentInterval", -0.2, "Mining"),
+            bonus("PercentInterval", -0.2, "Smithing"),
+            bonus("PercentInterval", -0.25, "Crafting"),
+        ])
+        calc.mining = {
+            ore: {"BaseProductChance": 1.0, "Product": {"Item": ore, "Quantity": 1}},
+            uncut: {"BaseProductChance": 1.0, "Product": {"Item": uncut, "Quantity": 1}},
+        }
+
+        def mining(key, item, ms, xp):
+            return dict(key=key, skill="Mining", id=item, type="MiningRecipe", category=None,
+                        subcategory=None, raw_extra={}, base_xp=xp, interval_ms=ms, steps=None,
+                        inputs=[], outputs=[], other_requirements=[], level_req=1)
+
+        def artisan(key, skill, ms, xp, steps, inputs, outputs):
+            return dict(key=key, skill=skill, id=key, type="ArtisanRecipe", category=None,
+                        subcategory=None, raw_extra={}, base_xp=xp, interval_ms=ms, steps=steps,
+                        inputs=[dict(item=i, qty=q) for i, q in inputs],
+                        outputs=[dict(item=i, qty=q, chance=1) for i, q in outputs],
+                        other_requirements=[], level_req=1)
+
+        actions = [
+            mining("Mining/GoldOre", ore, 3000, 20),
+            mining("Mining/Ruby", uncut, 2000, 92),
+            artisan("Smithing/GoldBar", "Smithing", 2500, 9, 1, [(ore, 1)], [(bar, 1)]),
+            artisan("Crafting/Ruby", "Crafting", 2000, 18, 1, [(uncut, 1)], [(ruby, 1)]),
+            artisan("Crafting/GoldRubyAmulet", "Crafting", 2000, 116, 5,
+                    [(bar, 2), (ruby, 1)], [(amulet, 1)]),
+        ]
+        rates = {}
+        for action in actions:
+            r = calc.compute(action)
+            r.update(key=action["key"], skill=action["skill"], name=action["key"], level_req=1,
+                     xp_split={action["skill"]: r["xp"]})
+            rates[action["key"]] = r
+        self.assertEqual([rates[a["key"]]["ms"] for a in actions], [2400, 1600, 2000, 1500, 7500])
+
+        best = calculator.solve_chains(rates, {})
+        s = calculator.action_summary(
+            "Crafting/GoldRubyAmulet", rates, best, {}, lambda i: {amulet: 1000}.get(i, 0), GOLD
+        )
+        # 2 x 2.4s mining + 1 x 1.6s mining + 2 x 2.0s smithing + 1 x 1.5s cutting + 5 x 1.5s crafting.
+        self.assertAlmostEqual(s["interval_s"], 7.5)
+        self.assertAlmostEqual(s["upstream_s"], 11.9)
+        self.assertAlmostEqual(s["cycle_s"], 19.4)
+        self.assertEqual(s["net_gp_per_action"], 1000)
+        self.assertAlmostEqual(s["net_gp_hr"], 1000 * 3600 / 19.4)
+
+    def test_bank_plan_uses_stock_first_and_shrinks_upstream_steps(self):
+        plate = "MelvorBase:TestPlate"
+        rates = {
+            "Mining/Ore": rate("Mining/Ore", "Mining", 3000, 7, outputs={ORE: 1}),
+            "Smithing/Bar": rate("Smithing/Bar", "Smithing", 2000, 5, inputs={ORE: 2}, outputs={BAR: 1}),
+            "Smithing/Plate": rate("Smithing/Plate", "Smithing", 5000, 20, inputs={BAR: 3}, outputs={plate: 1}),
+        }
+        best = calculator.solve_chains(rates, {})
+        plan = calculator.plan_action(
+            "Smithing/Plate", rates, best, {}, lambda i: 0, GOLD,
+            stock={BAR: 2}, quantity=10, item_name=lambda i: i,
+        )
+        steps = {step["key"]: step for step in plan["steps"]}
+        # 10 plates need 30 bars; two come from the bank, so only 28 bars (56 ore) are made.
+        self.assertEqual(steps["Smithing/Bar"]["bank_used"], 2)
+        self.assertEqual(steps["Smithing/Bar"]["remaining"], 28)
+        self.assertEqual(steps["Mining/Ore"]["required"], 56)
+        self.assertEqual(plan["seconds"], 56 * 3 + 28 * 2 + 10 * 5)
+
+    def test_doubling_and_preservation_feed_the_resource_plan(self):
+        plate = "MelvorBase:TestPlate"
+        calc = stub_rates([
+            bonus("DoublingChance", 0.03, "Smithing"),
+            bonus("PreservationChance", 0.03, "Smithing"),
+            bonus("SkipStepChance", 0.11, "Smithing"),
+        ])
+
+        def artisan(key, ms, inputs, outputs):
+            return dict(key=key, skill="Smithing", id=key, type="ArtisanRecipe", category=None,
+                        subcategory=None, raw_extra={}, base_xp=0, interval_ms=ms, steps=1,
+                        inputs=[dict(item=i, qty=q) for i, q in inputs],
+                        outputs=[dict(item=i, qty=q, chance=1) for i, q in outputs],
+                        other_requirements=[], level_req=1)
+
+        actions = [
+            artisan("Smithing/Bar", 2500, [(ORE, 3)], [(BAR, 1)]),
+            artisan("Smithing/Plate", 2000, [(BAR, 5)], [(plate, 2)]),
+        ]
+        rates = {"Mining/Ore": rate("Mining/Ore", "Mining", 3000, 7, outputs={ORE: 1})}
+        for action in actions:
+            r = calc.compute(action)
+            r.update(key=action["key"], skill="Smithing", name=action["key"], level_req=1,
+                     xp_split={"Smithing": r["xp"]}, bonuses=calc.bonuses_for(action))
+            rates[action["key"]] = r
+        # 5 bars x 0.97 preservation per craft; 2 x 1.03 doubling platebodies per craft.
+        self.assertAlmostEqual(rates["Smithing/Plate"]["inputs"][BAR], 4.85)
+        self.assertAlmostEqual(rates["Smithing/Plate"]["outputs"][plate], 2.06)
+        self.assertTrue(any(b["stat"] == "DoublingChance" for b in rates["Smithing/Plate"]["bonuses"]))
+
+        best = calculator.solve_chains(rates, {})
+        plan = calculator.plan_action(
+            "Smithing/Plate", rates, best, {}, lambda i: 0, GOLD,
+            quantity=665, item_name=lambda i: i,
+        )
+        steps = {step["key"]: step for step in plan["steps"]}
+        bars_needed = 665 / 2.06 * 4.85
+        self.assertAlmostEqual(steps["Smithing/Bar"]["required"], bars_needed)
+        self.assertAlmostEqual(steps["Mining/Ore"]["required"], bars_needed / 1.03 * 2.91)
+        self.assertAlmostEqual(plan["actions"], 665 / 2.06)
 
     def test_shop_input_is_raw_material_with_its_cost(self):
         rates = {"Smithing/BronzeBar": rate("Smithing/BronzeBar", "Smithing", 2000, 5,
@@ -115,6 +234,35 @@ class ActionSummaryTests(unittest.TestCase):
         self.assertAlmostEqual(results[0]["upstream_s"], 6.0)
         self.assertAlmostEqual(results[1]["upstream_s"], 4.5)
         self.assertEqual(results[1]["inputs_per_action"], {ORE: 1.5})
+
+    def test_sustained_rate_is_limited_by_passive_supply(self):
+        chicken = "MelvorBase:RawChicken"
+        sandwich = "MelvorBase:Sandwich"
+        rates = {
+            "Cooking/Sandwich": rate("Cooking/Sandwich", "Cooking", 6000, 0,
+                                     inputs={chicken: 1}, outputs={sandwich: 1}),
+        }
+        sources = {chicken: ("passive", 0.0)}
+        best = calculator.solve_chains(rates, sources)
+        s = calculator.action_summary(
+            "Cooking/Sandwich", rates, best, sources, lambda i: {sandwich: 100}.get(i, 0), GOLD,
+            passive_supply={chicken: 1.0},
+        )
+        self.assertAlmostEqual(s["active_gp_hr"], 600 * 100)
+        self.assertAlmostEqual(s["sustained_gp_hr"], 100)
+        self.assertEqual(s["passive_inputs"], {chicken: 1.0})
+        self.assertEqual(
+            calculator.passive_supply_rates([
+                dict(interval_ms=3_600_000, outputs=[dict(item=chicken, qty=1, chance=1)]),
+            ]),
+            {chicken: 1.0},
+        )
+
+    def test_product_chance_above_one_is_a_single_guaranteed_roll(self):
+        action = smelt_action()
+        action["outputs"] = [{"item": BAR, "qty": 1, "chance": 2}]
+        self.assertEqual(stub_rates([]).compute(action)["outputs"][BAR], 1.0)
+        self.assertEqual(build_tables.io(BAR, 1, 2)["expected_qty"], 1.0)
 
     def test_thug_chest_key_comes_from_the_save_bonuses(self):
         chest = "MelvorBase:LockedThugChest"

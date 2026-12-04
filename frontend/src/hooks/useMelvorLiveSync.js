@@ -129,6 +129,23 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     [selectedSaveId]
   );
 
+  // Gold target quantities and full resource paths for engine actions, optionally using free bank stock.
+  const fetchGoldPlan = useCallback(
+    async ({ actions, targetGp, bank }) => {
+      const res = await fetch('/api/melvor/gold-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: selectedSaveId, actions, targetGp, bank }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to compute gold plans');
+      }
+      return data.plans;
+    },
+    [selectedSaveId]
+  );
+
   // The engine's offline session: `action` is an action id or 'auto'.
   const fetchAfk = useCallback(
     async ({ hours, action = 'auto' }) => {
@@ -180,6 +197,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     fetchPlan,
     fetchSafety,
     fetchRates,
+    fetchGoldPlan,
     fetchAfk,
   };
 }

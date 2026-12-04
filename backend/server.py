@@ -40,6 +40,7 @@ class Engine:
         self.loaded = None  # (fullPath, mtimeMs) of the save the World holds
         self.profile_cache = {}  # one entry: (id, mtimeMs) -> profile response
         self.afk_inputs = {}  # the same key -> the profile's private entries /afk needs (adapter.UNIT_SECONDS...)
+        self.gold_contexts = {}  # future flag -> the rate context cmd_gold_plan reuses between targets
 
     def run(self, save: saves.SaveMeta, command, *args):
         with self.lock:
@@ -61,6 +62,7 @@ class Engine:
                     self.world = sim_server.World()
                 else:
                     self.world.reload(run_reader=False)
+                self.gold_contexts.clear()
         except SystemExit as exc:  # World.reload exits when the decoded save or tables are missing
             raise RuntimeError(str(exc)) from None
 
@@ -72,6 +74,9 @@ class Engine:
         self.afk_inputs = {key: {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}}
         self.profile_cache = {key: result}
         return result
+
+    def gold_plan(self, save: saves.SaveMeta, requests: list, target_gp: float, stock: dict) -> dict:
+        return self.run(save, adapter.cmd_gold_plan, requests, target_gp, stock, self.gold_contexts)
 
     def afk(self, save: saves.SaveMeta, hours: int, action: str) -> dict:
         profile = self.profile(save)
@@ -137,6 +142,18 @@ class CustomAction(BaseModel):
 class RatesBody(BaseModel):
     id: str = ""
     actions: list[CustomAction]
+
+
+class GoldPlanAction(BaseModel):
+    key: str
+    future: bool = False
+
+
+class GoldPlanBody(BaseModel):
+    id: str = ""
+    actions: list[GoldPlanAction]
+    targetGp: float = Field(ge=0)
+    bank: dict[str, float] = Field(default_factory=dict)
 
 
 # GET /api/melvor/status: whether the app can show save data, and if not, why. One state from a fixed set,
@@ -276,6 +293,13 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
     def rates(body: RatesBody):
         save = find(body.id, "No save file found")
         return _json(engine.run(save, adapter.cmd_rates, [a.model_dump() for a in body.actions]))
+
+    @app.post("/api/melvor/gold-plan")
+    def gold_plan(body: GoldPlanBody):
+        save = find(body.id, "No save file found")
+        return _json(engine.gold_plan(
+            save, [a.model_dump() for a in body.actions], body.targetGp, body.bank
+        ))
 
     @app.get("/api/melvor/afk")
     def afk(q: AfkQuery = Query()):
