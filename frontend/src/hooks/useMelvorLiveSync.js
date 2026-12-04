@@ -1,36 +1,75 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+
+// `saveStatus.state` is the one value the app switches on (NoSaveScreen maps each one to a screen):
+//   'checking'           before the first answer
+//   'no_saves_found' | 'engine_data_missing' | 'decode_failed'
+//                        from GET /api/melvor/status, with its detail (see backend/server.py)
+//   'load_failed'        the backend answered with an error, for example /profile after a ready status
+//                        ({ error, save? })
+//   'unreachable'        the backend did not answer ({ error })
+//   'ready'              status said ready and that save's profile has been applied ({ save })
+
+// No answer, or one that isn't JSON (a proxy's error page): the backend is not reachable.
+class Unreachable extends Error {}
+
+async function getJson(url) {
+  let res;
+  let data;
+  try {
+    res = await fetch(url);
+    data = await res.json();
+  } catch (err) {
+    throw new Unreachable(err.message);
+  }
+  if (!res.ok || data.ok === false) throw new Error(data.error || `${url} answered ${res.status}`);
+  return data;
+}
 
 export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   const [saves, setSaves] = useState([]);
-  const [selectedSaveId, setSelectedSaveId] = useState('');
-  const [status, setStatus] = useState('idle'); // idle | connected | error
+  const [selectedSaveId, setSelectedSaveIdState] = useState('');
+  const [saveStatus, setSaveStatus] = useState({ state: 'checking' });
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [decoderMode, setDecoderMode] = useState(null);
-  const [error, setError] = useState(null);
+  // The id the next check asks about, readable from the event stream's handlers without re-subscribing.
+  const selectedRef = useRef('');
 
-  const fetchProfile = useCallback(
-    async (id = selectedSaveId, force = false) => {
+  const select = useCallback((id) => {
+    selectedRef.current = id;
+    setSelectedSaveIdState(id);
+  }, []);
+
+  // /saves (for the picker), /status, then, when ready, /profile, which the status check already cached.
+  const refresh = useCallback(
+    async ({ force = false } = {}) => {
+      let save;
       try {
-        const params = new URLSearchParams();
-        if (id) params.set('id', id);
-        if (force) params.set('force', '1');
-        const qs = params.toString() ? `?${params.toString()}` : '';
-        const res = await fetch(`/api/melvor/profile${qs}`);
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || 'Failed to read save file');
+        const list = await getJson('/api/melvor/saves');
+        setSaves(list.saves || []);
+        const id = selectedRef.current;
+        const status = await getJson(`/api/melvor/status${id ? `?id=${encodeURIComponent(id)}` : ''}`);
+        if (status.state !== 'ready') {
+          setSaveStatus(status);
+          return;
         }
-        setDecoderMode(data.decoderMode);
+        save = status.save;
+        const params = new URLSearchParams({ id: status.save.id });
+        if (force) params.set('force', '1');
+        const profile = await getJson(`/api/melvor/profile?${params.toString()}`);
+        onProfileUpdate?.(profile);
+        setDecoderMode(profile.decoderMode);
         setLastSyncedAt(new Date());
-        setError(null);
-        setStatus('connected');
-        onProfileUpdate?.(data);
+        select(status.save.id);
+        setSaveStatus(status);
       } catch (err) {
-        setError(err.message);
-        setStatus('error');
+        setSaveStatus(
+          err instanceof Unreachable
+            ? { state: 'unreachable', error: err.message }
+            : { state: 'load_failed', error: err.message, save }
+        );
       }
     },
-    [selectedSaveId, onProfileUpdate]
+    [onProfileUpdate, select]
   );
 
   const fetchPlan = useCallback(
@@ -65,65 +104,39 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     [selectedSaveId]
   );
 
+  // The first check, and again whenever sync is resumed.
   useEffect(() => {
     if (!enabled) return;
-    fetch('/api/melvor/saves')
-      .then((r) => r.json())
-      .then((data) => {
-        setSaves(data.saves || []);
-        if (data.saves?.length) {
-          setSelectedSaveId((currentId) => currentId || data.saves[0].id);
-        }
-      })
-      .catch((err) => setError(err.message));
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled || !selectedSaveId) return;
-    const timer = setTimeout(() => fetchProfile(selectedSaveId), 0);
+    const timer = setTimeout(() => refresh(), 0);
     return () => clearTimeout(timer);
-  }, [enabled, selectedSaveId, fetchProfile]);
+  }, [enabled, refresh]);
 
+  // A save that changed, or failed to read, re-checks the status, so the screen follows the save.
   useEffect(() => {
     if (!enabled) return;
     const es = new EventSource('/api/melvor/events');
-
-    es.addEventListener('connected', () => {
-      setStatus('connected');
-      setError(null);
-    });
-
-    es.addEventListener('save-updated', (event) => {
+    const recheck = (event) => {
       const data = JSON.parse(event.data);
-      if (!selectedSaveId || data.meta?.id === selectedSaveId) {
-        setDecoderMode(data.decoderMode);
-        setLastSyncedAt(new Date());
-        setError(null);
-        setStatus('connected');
-        onProfileUpdate?.(data);
-      }
-    });
-
-    es.addEventListener('save-error', (event) => {
-      const data = JSON.parse(event.data);
-      setError(data.error);
-      setStatus('error');
-    });
-
-    es.onerror = () => setStatus('error');
-
+      const id = data.meta?.id || data.id;
+      if (!selectedRef.current || id === selectedRef.current) refresh();
+    };
+    es.addEventListener('save-updated', recheck);
+    es.addEventListener('save-error', recheck);
     return () => es.close();
-  }, [enabled, selectedSaveId, onProfileUpdate]);
+  }, [enabled, refresh]);
 
   return {
+    saveStatus,
     saves,
     selectedSaveId,
-    setSelectedSaveId,
-    status,
+    setSelectedSaveId: (id) => {
+      select(id);
+      refresh();
+    },
     lastSyncedAt,
     decoderMode,
-    error,
-    syncNow: () => fetchProfile(selectedSaveId, true),
+    retry: () => refresh(),
+    syncNow: () => refresh({ force: true }),
     fetchPlan,
     fetchSafety,
   };

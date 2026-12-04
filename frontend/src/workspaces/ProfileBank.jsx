@@ -2,14 +2,17 @@ import { useState, useMemo } from 'react';
 import { Lock, Unlock, Plus, Info, Search } from 'lucide-react';
 import { MAX_LEVEL, levelToXp } from '../legacyMath';
 import { MASTERY_GUILD_RANKS } from '../data/masteryRanks';
-import { SKILLS, DEFAULT_ITEMS } from '../data/defaults';
+import { SKILLS } from '../data/defaults';
 import NumField from '../ui/NumField.jsx';
 
 // ============================================================================
 // WORKSPACE 5: CHARACTER PROFILE, BANK & DATA EDITOR
 // ============================================================================
 
-function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCatalog, showToast }) {
+// Items that keep lists from before keepListVersion 1 locked by default; "Clear old suggested locks" unlocks them.
+const OLD_SUGGESTED_LOCKS = ['normal_logs', 'oak_logs', 'feathers', 'glow_spores'];
+
+function ProfileBankWorkspace({ state, setState, items, showToast, liveSyncEnabled }) {
   const [bankSearch, setBankSearch] = useState('');
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [newRecipe, setNewRecipe] = useState({
@@ -81,18 +84,16 @@ function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCata
       <div>
         <h2 className="text-xl font-bold text-white">Character Profile, Bank & Data Editor</h2>
         <p className="text-xs text-slate-400">
-          {liveCatalog?.actions
-            ? 'Live Sync keeps your levels, GP, bank, and per-skill modifiers up to date from the selected save.'
-            : "All edits auto-save to your browser's localStorage and immediately update every optimizer."}
+          Live Sync keeps your levels, GP, bank, and per-skill modifiers up to date from the selected save.
         </p>
       </div>
 
-      {/* Fallback Modifiers & Guild Rank */}
+      {/* What-if modifiers & Guild Rank */}
       <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-2">
-        {liveCatalog?.actions && (
+        {liveSyncEnabled && (
           <div className="text-[11px] text-emerald-300/90 flex items-center gap-1.5">
             <Info size={13} />
-            Live Sync is active: exact per-skill modifiers are read from your save automatically. The fields below only apply when Sync is paused.
+            Live Sync is active: exact per-skill modifiers are read from your save automatically.
           </div>
         )}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
@@ -190,7 +191,7 @@ function ProfileBankWorkspace({ state, setState, items = DEFAULT_ITEMS, liveCata
                   ...prev,
                   keepList: {
                     ...prev.keepList,
-                    ...Object.fromEntries(Object.entries(DEFAULT_ITEMS).filter(([, item]) => item.keepDefault).map(([id]) => [id, false])),
+                    ...Object.fromEntries(OLD_SUGGESTED_LOCKS.map((id) => [id, false])),
                   },
                   keepListVersion: 1,
                 }))}

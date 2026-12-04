@@ -1,5 +1,6 @@
 {
   "name": "gold-optimizer",
+  "timeoutMs": 30000,
   "steps": [
     {
       "goto": "/"
@@ -9,6 +10,12 @@
     },
     {
       "reload": true
+    },
+    {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
     },
     {
       "click": {
@@ -52,16 +59,14 @@
       }
     },
     {
-      "note": "shortfall = 1,000,000 - 185,000",
       "expectVisible": {
-        "text": "Goal shortfall: 815.0k GP"
+        "text": "Goal shortfall:"
       }
     },
     {
+      "note": "one row per sellable bank stack",
       "expectVisible": {
-        "role": "row",
-        "name": "Cooked Lobster ×620",
-        "exact": false
+        "css": "main tbody tr"
       }
     },
     {

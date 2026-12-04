@@ -1,0 +1,81 @@
+{
+  "name": "decode-failed",
+  "sandbox": {
+    "save": "corrupt"
+  },
+  "steps": [
+    {
+      "goto": "/"
+    },
+    {
+      "clearStorage": true
+    },
+    {
+      "reload": true
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Could not read this save"
+      }
+    },
+    {
+      "note": "which save failed",
+      "expectVisible": {
+        "text": "{{SAVES_ROOT}}/0/saves/save_0.sav",
+        "exact": true
+      }
+    },
+    {
+      "note": "the decoder's error",
+      "expectVisible": {
+        "text": "brotli"
+      }
+    },
+    {
+      "note": "the fix names the header's save picker",
+      "expectVisible": {
+        "text": "pick another save in the header"
+      }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "ROI & Combat"
+      },
+      "attr": "aria-disabled",
+      "equals": "true"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Retry"
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Could not read this save"
+      }
+    },
+    {
+      "aria": "decode-failed",
+      "within": {
+        "css": "main"
+      }
+    },
+    {
+      "screenshot": "decode-failed-desktop"
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "screenshot": "decode-failed-phone",
+      "fullPage": true
+    }
+  ]
+}

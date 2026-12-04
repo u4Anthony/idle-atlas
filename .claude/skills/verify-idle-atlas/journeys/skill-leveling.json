@@ -1,5 +1,6 @@
 {
   "name": "skill-leveling",
+  "timeoutMs": 30000,
   "steps": [
     {
       "goto": "/"
@@ -11,29 +12,17 @@
       "reload": true
     },
     {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
+    },
+    {
       "expectVisible": {
         "role": "heading",
-        "name": "Skill Leveling Optimizer"
+        "name": "Skill Leveling Optimizer",
+        "exact": false
       }
-    },
-    {
-      "note": "no save in sandbox: fallback calculation is labelled",
-      "expectVisible": {
-        "text": "No save file found (showing local fallback calculation)"
-      }
-    },
-    {
-      "note": "pick Mining",
-      "select": {
-        "label": "Target Skill"
-      },
-      "option": "Mining (Lv 68)"
-    },
-    {
-      "expectValue": {
-        "label": "Current Level"
-      },
-      "equals": "68"
     },
     {
       "note": "target chip 99",
@@ -49,6 +38,19 @@
       "equals": "99"
     },
     {
+      "note": "the engine's plan, not an estimate",
+      "expectVisible": {
+        "text": "Live Save Engine",
+        "exact": true
+      }
+    },
+    {
+      "expectHidden": {
+        "text": "Live planner error"
+      }
+    },
+    {
+      "note": "the plan renders stages",
       "expectVisible": {
         "role": "heading",
         "name": "Time Allocation by Stage · Available Now"
@@ -57,9 +59,19 @@
     {
       "expectVisible": {
         "role": "cell",
-        "name": "Lv 68 →",
+        "name": "Lv ",
         "exact": false
       }
+    },
+    {
+      "aria": "plan-to-99",
+      "within": {
+        "css": "main"
+      }
+    },
+    {
+      "screenshot": "plan-to-99",
+      "fullPage": true
     },
     {
       "note": "edit current level writes back to the profile",
@@ -69,35 +81,17 @@
       "value": "70"
     },
     {
-      "note": "skill picker reflects the new level",
       "expectText": {
         "css": "main select option:checked"
       },
-      "contains": "Mining (Lv 70)"
+      "contains": "(Lv 70)"
     },
     {
       "expectStorage": {
         "key": "mi2_optimizer_state_v1",
-        "path": "skills.Mining.level",
+        "path": "skills.Woodcutting.level",
         "equals": 70
       }
-    },
-    {
-      "expectVisible": {
-        "role": "cell",
-        "name": "Lv 70 →",
-        "exact": false
-      }
-    },
-    {
-      "aria": "mining-70-to-99",
-      "within": {
-        "css": "main"
-      }
-    },
-    {
-      "screenshot": "mining-70-to-99",
-      "fullPage": true
     }
   ]
 }

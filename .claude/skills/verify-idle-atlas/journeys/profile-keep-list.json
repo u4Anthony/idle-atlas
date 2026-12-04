@@ -1,8 +1,8 @@
 {
   "name": "profile-keep-list",
+  "timeoutMs": 30000,
   "steps": [
     {
-      "note": "baseline: open app with empty localStorage (Mid-Game preset)",
       "goto": "/"
     },
     {
@@ -10,6 +10,12 @@
     },
     {
       "reload": true
+    },
+    {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
     },
     {
       "note": "open Profile & Bank",
@@ -28,55 +34,56 @@
       "screenshot": "profile-before"
     },
     {
-      "note": "filter bank to Oak",
-      "fill": {
-        "placeholder": "Search items..."
+      "note": "the first bank item, whatever the save holds",
+      "remember": "item",
+      "from": {
+        "css": "main button[aria-pressed]"
       },
-      "value": "Oak"
+      "attr": "aria-label",
+      "match": "^Protect (.*) from liquidation$"
     },
     {
       "expectAttr": {
         "role": "button",
-        "name": "Protect Oak Logs from liquidation"
+        "name": "Protect {{item}} from liquidation"
       },
       "attr": "aria-pressed",
       "equals": "false"
     },
     {
-      "note": "protect Oak Logs",
+      "note": "protect it",
       "click": {
         "role": "button",
-        "name": "Protect Oak Logs from liquidation"
+        "name": "Protect {{item}} from liquidation"
       }
     },
     {
       "expectAttr": {
         "role": "button",
-        "name": "Remove Oak Logs protection"
+        "name": "Remove {{item}} protection"
       },
       "attr": "aria-pressed",
       "equals": "true"
     },
     {
-      "note": "edit Current GP",
+      "note": "side effect: persisted keep list",
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "keepList.*",
+        "equals": true
+      }
+    },
+    {
+      "note": "what-if GP edit",
       "fill": {
         "label": "Current GP"
       },
       "value": "250000"
     },
     {
-      "note": "header GP reflects the edit",
       "expectVisible": {
         "text": "250.0k GP",
         "exact": true
-      }
-    },
-    {
-      "note": "side effect: persisted state",
-      "expectStorage": {
-        "key": "mi2_optimizer_state_v1",
-        "path": "keepList.oak_logs",
-        "equals": true
       }
     },
     {
@@ -100,30 +107,24 @@
       "reload": true
     },
     {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
+    },
+    {
       "click": {
         "role": "button",
         "name": "Profile & Bank"
       }
     },
     {
-      "fill": {
-        "placeholder": "Search items..."
-      },
-      "value": "Oak"
-    },
-    {
       "expectAttr": {
         "role": "button",
-        "name": "Remove Oak Logs protection"
+        "name": "Remove {{item}} protection"
       },
       "attr": "aria-pressed",
       "equals": "true"
-    },
-    {
-      "expectValue": {
-        "label": "Current GP"
-      },
-      "equals": "250000"
     },
     {
       "note": "second view: Gold Optimizer > Bank Liquidation",
@@ -139,18 +140,10 @@
       }
     },
     {
-      "note": "unprotected stacks still listed",
-      "expectVisible": {
-        "role": "row",
-        "name": "Coal Ore ×1,600",
-        "exact": false
-      }
-    },
-    {
-      "note": "protected Oak Logs stays listed but is kept, not sold",
+      "note": "the protected item is kept, not sold",
       "within": {
         "role": "row",
-        "name": "Oak Logs ×310",
+        "name": "{{item}} ×",
         "exact": false
       },
       "expectVisible": {
@@ -159,32 +152,34 @@
       }
     },
     {
-      "aria": "liquidation-oak-protected",
+      "aria": "liquidation-protected",
       "within": {
         "css": "main"
       }
     },
     {
-      "screenshot": "liquidation-oak-protected"
+      "screenshot": "liquidation-protected"
     },
     {
-      "note": "reverse: unprotect and confirm the row returns",
+      "note": "reverse: unprotect",
       "click": {
         "role": "button",
         "name": "Profile & Bank"
       }
     },
     {
-      "fill": {
-        "placeholder": "Search items..."
-      },
-      "value": "Oak"
-    },
-    {
       "click": {
         "role": "button",
-        "name": "Remove Oak Logs protection"
+        "name": "Remove {{item}} protection"
       }
+    },
+    {
+      "expectAttr": {
+        "role": "button",
+        "name": "Protect {{item}} from liquidation"
+      },
+      "attr": "aria-pressed",
+      "equals": "false"
     },
     {
       "click": {
@@ -199,21 +194,9 @@
       }
     },
     {
-      "note": "unprotected Oak Logs is planned for sale again",
       "within": {
         "role": "row",
-        "name": "Oak Logs ×310",
-        "exact": false
-      },
-      "expectVisible": {
-        "text": "Sell Planned Qty",
-        "exact": true
-      }
-    },
-    {
-      "within": {
-        "role": "row",
-        "name": "Oak Logs ×310",
+        "name": "{{item}} ×",
         "exact": false
       },
       "expectHidden": {
@@ -221,7 +204,7 @@
       }
     },
     {
-      "screenshot": "liquidation-oak-unprotected"
+      "screenshot": "liquidation-unprotected"
     }
   ]
 }

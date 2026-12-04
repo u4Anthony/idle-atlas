@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Start an isolated Idle Atlas instance for verification: the Python backend plus, in dev mode, vite.
-# Usage: [VERIFY_MODE=dev|prod] launch.sh [RUN_ID]
+# Usage: [VERIFY_MODE=dev|prod] [VERIFY_SAVE_FIXTURE=/path/save.sav] [VERIFY_SAVE=fixture|none|corrupt] launch.sh [RUN_ID]
 #   dev (default): backend + vite dev server, vite proxying /api to the backend
 #   prod:          `vite build` into the run dir, then only the backend, serving that build
+# The sandbox save root starts with (VERIFY_SAVE): `fixture`, a copy of VERIFY_SAVE_FIXTURE as 0/saves/save_0.sav
+# (the default when VERIFY_SAVE_FIXTURE is set); `none`, nothing (the default otherwise); or `corrupt`, a generated
+# file that is not a save. VERIFY_ENGINE_TABLES picks the game tables (an empty dir: no tables).
 # Prints the run's env file path on success; source it to get RUN_ID, VERIFY_MODE, URL, PORT, API_URL, API_PORT,
-# API_PID, WEB_PID, RUN_DIR, ARTIFACT_DIR, SAVES_ROOT, ENGINE_DATA.
+# API_PID, WEB_PID, RUN_DIR, ARTIFACT_DIR, SAVES_ROOT, ENGINE_DATA, SAVE_MODE, SAVE_FIXTURE.
 set -euo pipefail
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,6 +17,20 @@ MODE="${VERIFY_MODE:-dev}"
 RUN_DIR="$REPO/.verify/runs/$RUN_ID"
 ARTIFACT_DIR="$REPO/.verify/artifacts/$RUN_ID"
 [[ "$MODE" == dev || "$MODE" == prod ]] || { echo "launch: VERIFY_MODE must be dev or prod, not '$MODE'" >&2; exit 1; }
+
+# The save fixture is a real player's save: it must live outside the repo, and only a copy enters the sandbox.
+FIXTURE=""
+if [[ -n "${VERIFY_SAVE_FIXTURE:-}" ]]; then
+  [[ -f "$VERIFY_SAVE_FIXTURE" ]] || { echo "launch: VERIFY_SAVE_FIXTURE is not a file: $VERIFY_SAVE_FIXTURE" >&2; exit 1; }
+  FIXTURE="$(cd "$(dirname "$VERIFY_SAVE_FIXTURE")" && pwd)/$(basename "$VERIFY_SAVE_FIXTURE")"
+  [[ "$FIXTURE" != "$REPO"/* ]] || { echo "launch: keep VERIFY_SAVE_FIXTURE outside the repo" >&2; exit 1; }
+fi
+SAVE_MODE="${VERIFY_SAVE:-$([[ -n "$FIXTURE" ]] && echo fixture || echo none)}"
+case "$SAVE_MODE" in
+  none | corrupt) ;;
+  fixture) [[ -n "$FIXTURE" ]] || { echo "launch: VERIFY_SAVE=fixture needs VERIFY_SAVE_FIXTURE" >&2; exit 1; } ;;
+  *) echo "launch: VERIFY_SAVE must be fixture, none or corrupt, not '$SAVE_MODE'" >&2; exit 1 ;;
+esac
 
 if [[ -e "$RUN_DIR" ]]; then
   echo "launch: run $RUN_ID already exists at $RUN_DIR; pick another RUN_ID or run cleanup.sh $RUN_ID" >&2
@@ -38,11 +55,14 @@ if [[ ! -d "$SKILL_DIR/scripts/node_modules/playwright-core" ]]; then
   (cd "$SKILL_DIR/scripts" && npm install --no-audit --no-fund >/dev/null)
 fi
 
-# Empty save root: the save watcher sees no saves and never touches the player's real
-# Melvor directory. Drop a .sav in here only for the live-sync journey (see features/live-save-sync.md).
+# The sandbox save root: the save watcher never touches the player's real Melvor directory.
 # The engine's data dir belongs to the run too, so two runs never share decoded-save files. It links
 # the game tables when they exist.
 mkdir -p "$RUN_DIR/saves" "$RUN_DIR/browser-profile" "$RUN_DIR/engine-data" "$ARTIFACT_DIR"
+case "$SAVE_MODE" in
+  fixture) mkdir -p "$RUN_DIR/saves/0/saves" && cp "$FIXTURE" "$RUN_DIR/saves/0/saves/save_0.sav" ;;
+  corrupt) mkdir -p "$RUN_DIR/saves/0/saves" && printf 'not a Melvor Idle 2 save\n' >"$RUN_DIR/saves/0/saves/save_0.sav" ;;
+esac
 TABLES="${VERIFY_ENGINE_TABLES:-$REPO/engine/melvor2sim/data/tables}"
 if [[ -e "$TABLES" ]]; then ln -s "$(cd "$TABLES" && pwd)" "$RUN_DIR/engine-data/tables"; fi
 
@@ -111,6 +131,8 @@ API_PID=$API_PID
 WEB_PID=$WEB_PID
 SAVES_ROOT=$RUN_DIR/saves
 ENGINE_DATA=$RUN_DIR/engine-data
+SAVE_MODE=$SAVE_MODE
+SAVE_FIXTURE=$FIXTURE
 EOF
 
 fail() { # print the logs, stop whatever did start, and give up

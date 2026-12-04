@@ -1,5 +1,6 @@
 {
   "name": "shell-navigation",
+  "timeoutMs": 30000,
   "steps": [
     {
       "goto": "/"
@@ -11,10 +12,17 @@
       "reload": true
     },
     {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
+    },
+    {
       "note": "default tab",
       "expectVisible": {
         "role": "heading",
-        "name": "Skill Leveling Optimizer"
+        "name": "Skill Leveling Optimizer",
+        "exact": false
       }
     },
     {
@@ -66,45 +74,19 @@
       }
     },
     {
-      "note": "header totals for Mid-Game preset",
-      "expectVisible": {
-        "text": "185.0k GP",
-        "exact": true
-      }
-    },
-    {
-      "note": "switch preset",
-      "select": {
+      "note": "no starter preset picker",
+      "expectHidden": {
         "title": "Switch starter preset"
-      },
-      "option": "Early Game (Lv 1–20)"
+      }
     },
     {
+      "note": "header totals come from the save",
       "expectVisible": {
-        "text": "Loaded preset: Early Game (Lv 1–20)"
+        "text": "Total:"
       }
     },
     {
-      "expectVisible": {
-        "text": "4.2k GP",
-        "exact": true
-      }
-    },
-    {
-      "expectValue": {
-        "label": "Current GP"
-      },
-      "equals": "4200"
-    },
-    {
-      "expectStorage": {
-        "key": "mi2_optimizer_state_v1",
-        "path": "presetKey",
-        "equals": "early"
-      }
-    },
-    {
-      "screenshot": "early-preset"
+      "screenshot": "profile-tab"
     },
     {
       "note": "open Save / Load JSON",
@@ -123,7 +105,7 @@
       "expectText": {
         "css": "textarea"
       },
-      "contains": "\"presetKey\": \"early\""
+      "contains": "\"keepList\""
     },
     {
       "note": "malformed import is rejected",
@@ -148,7 +130,7 @@
       "fill": {
         "css": "textarea"
       },
-      "value": "{\"presetKey\":\"early\",\"gp\":777777,\"masteryRank\":\"None\",\"thugChestKey\":false,\"modifiers\":{\"astroXp\":0,\"speedPct\":0,\"presPct\":0,\"doublePct\":0},\"skills\":{},\"bank\":{},\"keepList\":{},\"keepListVersion\":1,\"customActions\":[]}"
+      "value": "{\"gp\":777777,\"masteryRank\":\"None\",\"thugChestKey\":false,\"modifiers\":{\"astroXp\":0,\"speedPct\":0,\"presPct\":0,\"doublePct\":0},\"skills\":{},\"bank\":{},\"keepList\":{},\"keepListVersion\":1,\"customActions\":[]}"
     },
     {
       "click": {
@@ -176,6 +158,100 @@
     },
     {
       "screenshot": "after-import"
+    },
+    {
+      "note": "state saved before the no-save screen (a starter preset) still imports",
+      "click": {
+        "role": "button",
+        "name": "Save / Load JSON"
+      }
+    },
+    {
+      "fill": {
+        "css": "textarea"
+      },
+      "value": "{\"presetKey\":\"mid\",\"gp\":250000,\"masteryRank\":\"Journeyman\",\"thugChestKey\":true,\"modifiers\":{\"astroXp\":8,\"speedPct\":12,\"presPct\":15,\"doublePct\":10},\"skills\":{\"Mining\":{\"level\":68,\"xp\":600000}},\"bank\":{\"oak_logs\":310},\"keepList\":{\"legacy_item\":true},\"keepListVersion\":1,\"customActions\":[{\"id\":\"custom_1\",\"skill\":\"Smithing\",\"name\":\"Legacy Recipe\",\"level\":1,\"xp\":25,\"interval\":2.5,\"directGp\":50,\"inputs\":[]}]}"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Import & Apply"
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "Profile & data imported successfully!"
+      }
+    },
+    {
+      "note": "the player's own settings are kept",
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "keepList.legacy_item",
+        "equals": true
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "customActions.0.name",
+        "equals": "Legacy Recipe"
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "gp",
+        "equals": 250000
+      }
+    },
+    {
+      "expectVisible": {
+        "text": "250.0k GP",
+        "exact": true
+      }
+    },
+    {
+      "note": "what the preset seeded is reset",
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "masteryRank",
+        "equals": "None"
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "modifiers.astroXp",
+        "equals": 0
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "thugChestKey",
+        "equals": false
+      }
+    },
+    {
+      "storage": "after-legacy-import"
+    },
+    {
+      "note": "and survives a reload",
+      "reload": true
+    },
+    {
+      "note": "the save has loaded: status ready",
+      "expectVisible": {
+        "text": "Dynamic Live Engine"
+      }
+    },
+    {
+      "expectStorage": {
+        "key": "mi2_optimizer_state_v1",
+        "path": "customActions.0.name",
+        "equals": "Legacy Recipe"
+      }
     }
   ]
 }

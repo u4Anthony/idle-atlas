@@ -29,6 +29,19 @@ const env = Object.fromEntries(
 
 const journey = JSON.parse(fs.readFileSync(journeyPath, 'utf8'));
 const name = journey.name || path.basename(journeyPath, '.json');
+
+// A journey states the sandbox it needs: `sandbox.save` is the run's VERIFY_SAVE (fixture | none | corrupt,
+// default fixture) and `sandbox.tables` whether the run has game tables (default true). Refuse a mismatched run.
+const want = { save: 'fixture', tables: true, ...journey.sandbox };
+const have = {
+  save: env.SAVE_MODE || 'none',
+  tables: fs.existsSync(path.join(env.ENGINE_DATA, 'tables', 'actions.json')),
+};
+if (want.save !== have.save || want.tables !== have.tables) {
+  console.error(`drive: ${name} needs sandbox ${JSON.stringify(want)}, but run ${runId} has ${JSON.stringify(have)}.` +
+    ' Launch with VERIFY_SAVE / VERIFY_SAVE_FIXTURE / VERIFY_ENGINE_TABLES to match (see SKILL.md).');
+  process.exit(2);
+}
 const outDir = path.join(env.ARTIFACT_DIR, name);
 fs.mkdirSync(outDir, { recursive: true });
 const logPath = path.join(outDir, 'steps.jsonl');
@@ -76,16 +89,50 @@ page.on('response', (r) => {
   if (r.url().includes('/api/melvor/')) consoleLines.push(`[api] ${r.status()} ${r.url().replace(env.URL, '')}`);
 });
 
+// Any string in a step can use {{NAME}}: a run.env value (e.g. {{SAVES_ROOT}}) or a value a `remember` step stored.
+const vars = { ...env };
+const fill = (v) => {
+  if (typeof v === 'string') {
+    return v.replace(/\{\{(\w+)\}\}/g, (_, k) => {
+      if (!(k in vars)) throw new Error(`{{${k}}} used before a remember step set it`);
+      return vars[k];
+    });
+  }
+  if (Array.isArray(v)) return v.map(fill);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)]));
+  return v;
+};
+
 const timeout = journey.timeoutMs || 10000;
 let i = 0;
 let failed = null;
 try {
-  for (const step of journey.steps) {
+  for (const rawStep of journey.steps) {
     i += 1;
+    const step = fill(rawStep);
     const label = step.note || Object.keys(step).find((k) => !['note', 'within'].includes(k));
     let detail = '';
     if (step.goto !== undefined) {
       await page.goto(env.URL + step.goto, { waitUntil: 'networkidle' });
+    } else if (step.viewport) {
+      await page.setViewportSize(step.viewport);
+      detail = `${step.viewport.width}x${step.viewport.height}`;
+    } else if (step.addSave) {
+      // Put the run's save fixture into the sandbox, as the game would write a first save.
+      if (!env.SAVE_FIXTURE) throw new Error('addSave needs a run launched with VERIFY_SAVE_FIXTURE');
+      const dest = path.join(env.SAVES_ROOT, '0', 'saves', 'save_0.sav');
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(env.SAVE_FIXTURE, dest);
+      detail = 'save_0.sav';
+    } else if (step.remember) {
+      // {"remember": "item", "from": T, "attr": "aria-label", "match": "^Protect (.*) from"}: the attribute (or
+      // the text, without `attr`), narrowed to the regex's first group when `match` is given.
+      const loc = one(page, step, step.from);
+      const raw = step.attr ? await loc.getAttribute(step.attr, { timeout }) : await loc.innerText({ timeout });
+      const m = step.match ? new RegExp(step.match).exec(raw ?? '') : null;
+      if (step.match && !m) throw new Error(`${JSON.stringify(raw)} does not match ${step.match}`);
+      vars[step.remember] = m ? m[1] : raw;
+      detail = `${step.remember} = ${JSON.stringify(vars[step.remember])}`;
     } else if (step.reload) {
       await page.reload({ waitUntil: 'networkidle' });
     } else if (step.clearStorage) {
@@ -144,14 +191,21 @@ try {
       fs.writeFileSync(file, JSON.stringify(data, null, 2));
       detail = file;
     } else if (step.expectStorage) {
-      // Side-effect check: read the persisted app state and compare one dotted path.
+      // Side-effect check: read the persisted app state and compare one dotted path. A `*` part matches any key,
+      // and the step passes if any match equals (e.g. `keepList.*` for a keep-list entry whose id the journey
+      // doesn't know).
       const { key, path: p, equals } = step.expectStorage;
       const got = await page.evaluate(([k, pp]) => {
-        let v = JSON.parse(localStorage.getItem(k) || 'null');
-        for (const part of pp.split('.')) v = v?.[part];
-        return v;
+        let vs = [JSON.parse(localStorage.getItem(k) || 'null')];
+        for (const part of pp.split('.')) {
+          vs = part === '*' ? vs.flatMap((v) => (v && typeof v === 'object' ? Object.values(v) : [])) : vs.map((v) => v?.[part]);
+        }
+        return pp.split('.').includes('*') ? vs : vs[0];
       }, [key, p]);
-      if (JSON.stringify(got) !== JSON.stringify(equals)) throw new Error(`localStorage ${key}.${p} = ${JSON.stringify(got)}, expected ${JSON.stringify(equals)}`);
+      const hit = p.split('.').includes('*')
+        ? got.some((v) => JSON.stringify(v) === JSON.stringify(equals))
+        : JSON.stringify(got) === JSON.stringify(equals);
+      if (!hit) throw new Error(`localStorage ${key}.${p} = ${JSON.stringify(got)}, expected ${JSON.stringify(equals)}`);
       detail = JSON.stringify(got);
     } else if (step.wait) {
       await page.waitForTimeout(step.wait);

@@ -1,4 +1,5 @@
 """The API's save discovery and error bodies, on synthetic save roots (no real save, no game tables)."""
+import asyncio
 import os
 import re
 import tempfile
@@ -13,7 +14,7 @@ from unittest import mock
 import uvicorn
 from fastapi.testclient import TestClient
 
-from backend import adapter
+from backend import adapter, saves
 from backend.saves import SaveMeta
 from backend.server import Engine, create_app
 
@@ -115,6 +116,29 @@ class EventsTests(unittest.TestCase):
             ])
 
 
+class WatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_save_added_after_the_first_scan_is_one_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "1" / "saves").mkdir(parents=True)
+            (root / "1" / "saves" / "save_old.sav").write_bytes(b"x")  # there at the first scan: no event
+            changes = []
+
+            async def on_change(save):
+                changes.append(save.id)
+
+            with mock.patch.object(saves, "POLL_SECONDS", 0.02), mock.patch.object(saves, "DEBOUNCE_SECONDS", 0.02):
+                watcher = asyncio.create_task(saves.watch(root, on_change))
+                try:
+                    await asyncio.sleep(0.1)
+                    self.assertEqual(changes, [])
+                    (root / "1" / "saves" / "save_new.sav").write_bytes(b"y")
+                    await asyncio.sleep(0.3)
+                finally:
+                    watcher.cancel()
+            self.assertEqual(changes, ["1/save_new.sav"])
+
+
 def fake_save(path: Path, mtime_ms: float) -> SaveMeta:
     return SaveMeta(id=f"1/{path.name}", steamId="1", fileName=path.name, fullPath=str(path), size=1,
                     mtimeMs=mtime_ms, updatedAt="2023-11-14T22:13:20.000Z")
@@ -209,6 +233,81 @@ class ErrorTests(unittest.TestCase):
     def test_unknown_skill_is_400(self):
         res = self.get("/api/melvor/plan?skill=Nope&target=99")
         self.assertEqual((res.status_code, res.json()), (400, {"ok": False, "error": "Unknown skill: Nope"}))
+
+
+class StatusTests(unittest.TestCase):
+    """GET /api/melvor/status: each state from synthetic inputs (an empty root, an empty data dir, a corrupt .sav)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "saves"
+        self.data = Path(tmp.name) / "engine-data"
+        self.tables = self.data / "tables"
+        self.root.mkdir()
+        self.tables.mkdir(parents=True)
+        for target, value in (("engine_data_dir", self.data), ("engine_tables", self.tables)):
+            patcher = mock.patch(f"backend.server.{target}", return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # The engine's decoder writes into its data dir: point that at the temp dir too.
+        patcher = mock.patch("melvor2sim.read_save.OUT", self.data / "save")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def add_save(self, name, body, mtime_s):
+        path = self.root / "1" / "saves" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+        os.utime(path, (mtime_s, mtime_s))
+        return path
+
+    def add_tables(self):
+        (self.tables / "actions.json").write_text("[]")
+
+    def test_no_saves_found_names_the_folder_searched(self):
+        with TestClient(create_app(self.root, dist=None)) as client:
+            res = client.get("/api/melvor/status")
+        self.assertEqual((res.status_code, res.json()), (200, {"state": "no_saves_found", "saveRoot": str(self.root)}))
+
+    def test_engine_data_missing_says_where_and_how_to_build(self):
+        self.add_save("save_a.sav", b"x", 1_700_000_000)
+        with TestClient(create_app(self.root, dist=None)) as client:
+            body = client.get("/api/melvor/status").json()
+        self.assertEqual(body, {
+            "state": "engine_data_missing",
+            "dataDir": str(self.data),
+            "tablesDir": str(self.tables),
+            "build": ["python -I -m melvor2sim.unpack_melvor", "python -I -m melvor2sim.build_tables"],
+            "docs": "engine/melvor2sim/README.md#quick-start",
+        })
+
+    def test_decode_failed_on_a_corrupt_save(self):
+        self.add_tables()
+        self.add_save("save_a.sav", b"not a melvor save", 1_700_000_000)
+        with TestClient(create_app(self.root, dist=None)) as client, self.assertLogs("backend.server", "ERROR"):
+            body = client.get("/api/melvor/status").json()
+        self.assertEqual(body["state"], "decode_failed")
+        self.assertEqual(body["save"]["id"], "1/save_a.sav")
+        self.assertIn("brotli", body["error"])
+
+    def test_ready_decodes_the_selected_save_once_for_status_and_profile(self):
+        self.add_tables()
+        self.add_save("save_old.sav", b"x", 1_700_000_000)
+        self.add_save("save_new.sav", b"x", 1_700_000_100)
+        decoded = []
+        with mock.patch.object(Engine, "run", lambda engine, save, command: decoded.append(save.id) or {"gp": 1}):
+            with TestClient(create_app(self.root, dist=None)) as client:
+                newest = client.get("/api/melvor/status").json()
+                chosen = client.get("/api/melvor/status?id=1/save_old.sav").json()
+                profile = client.get("/api/melvor/profile?id=1/save_old.sav").json()
+                unknown = client.get("/api/melvor/status?id=1/save_gone.sav").json()
+        self.assertEqual((newest["state"], newest["save"]["id"]), ("ready", "1/save_new.sav"))
+        self.assertEqual((chosen["state"], chosen["save"]["id"]), ("ready", "1/save_old.sav"))
+        self.assertEqual((profile["ok"], profile["gp"]), (True, 1))
+        self.assertEqual(unknown["save"]["id"], "1/save_new.sav")  # an unknown id falls back to the newest
+        # /profile after /status is a cache hit; the fallback reloads the newest save into the one-entry cache.
+        self.assertEqual(decoded, ["1/save_new.sav", "1/save_old.sav", "1/save_new.sav"])
 
 
 class FrontendTests(unittest.TestCase):
