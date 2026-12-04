@@ -4,7 +4,7 @@ This directory is the maintained source for verifying what Idle Atlas users can 
 
 ## Baseline preconditions
 
-- Launch with `source "$(.claude/skills/verify-idle-atlas/scripts/launch.sh $RUN_ID)"`. You get a dev server at `$URL` with an empty sandbox save root.
+- Launch with `source "$(.claude/skills/verify-idle-atlas/scripts/launch.sh $RUN_ID)"`. You get the app at `$URL` (dev mode: vite plus the backend; `VERIFY_MODE=prod`: the backend serving a build) with an empty sandbox save root.
 - Require a clean `doctor.sh $RUN_ID` before driving.
 - Baseline app state is the built-in **Mid-Game Act 1/2 (Lv 50–70)** preset: 185.0k GP, total level 1405, Woodcutting 62, Mining 68, Oak Logs ×310, an empty keep list. Every journey reaches it with `goto /`, `clearStorage`, `reload`.
 - Never drive an instance that this run's `launch.sh` did not start.

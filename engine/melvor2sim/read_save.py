@@ -753,12 +753,9 @@ def active_bonuses(state, bonuses, ranks_by_skill, objects_dir):
     return {"skill_wide_totals": summary, "scoped_or_conditional_count": scoped_count, "active": active}
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--save", help="a .sav file, or a folder to take the newest from (default: found automatically)")
-    args = ap.parse_args()
-    path = paths.find_save(args.save)
-
+def write_decoded(path):
+    """Decode one .sav into OUT (player_state.json, and active_bonuses.json when the tables exist).
+    Returns (state, active-bonus result or None)."""
     state = parse_save(path)
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -772,6 +769,14 @@ def main():
     else:
         state["warnings"].append("data/tables missing - run build_tables.py to compute active bonuses")
     (OUT / "player_state.json").write_text(json.dumps(state, indent=1), encoding="utf-8")
+    return state, result
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--save", help="a .sav file, or a folder to take the newest from (default: found automatically)")
+    args = ap.parse_args()
+    state, result = write_decoded(paths.find_save(args.save))
 
     h = state["header"]
     print(f"{h['character']} ({h['gamemode']}), save v{h['version']}, total level {h['total_level']}, "
