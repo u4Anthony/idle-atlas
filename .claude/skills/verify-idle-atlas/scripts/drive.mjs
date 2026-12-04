@@ -123,7 +123,7 @@ try {
       detail = got;
     } else if (step.screenshot) {
       const file = path.join(outDir, `${String(i).padStart(2, '0')}-${step.screenshot}.png`);
-      await page.screenshot({ path: file, fullPage: Boolean(step.fullPage) });
+      await page.screenshot({ path: file, fullPage: Boolean(step.fullPage), animations: 'disabled', caret: 'hide' });
       detail = file;
     } else if (step.aria) {
       const file = path.join(outDir, `${String(i).padStart(2, '0')}-${step.aria}.aria.txt`);

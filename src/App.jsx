@@ -1906,17 +1906,18 @@ function GoldOptimizerWorkspace({ state, setState, allActions, items = DEFAULT_I
     return rows.sort((a, b) => Number(a.protectedItem) - Number(b.protectedItem) || b.rawValue - a.rawValue);
   }, [state.bank, state.keepList, state.skills, allActions, items, mods]);
 
-  const liquidationPlan = useMemo(() => {
-    let shortfall = remainingGp;
-    return liquidationRows.map((row) => {
-      const qtyToSell = row.protectedItem || shortfall <= 0
+  const liquidationPlan = useMemo(() => liquidationRows.reduce(
+    (acc, row) => {
+      const qtyToSell = row.protectedItem || acc.shortfall <= 0
         ? 0
-        : Math.min(row.qty, Math.ceil(shortfall / (items[row.itemId]?.sell || 1)));
+        : Math.min(row.qty, Math.ceil(acc.shortfall / (items[row.itemId]?.sell || 1)));
       const gpTowardGoal = qtyToSell * (items[row.itemId]?.sell || 0);
-      shortfall = Math.max(0, shortfall - gpTowardGoal);
-      return { ...row, qtyToSell, gpTowardGoal };
-    });
-  }, [liquidationRows, items, remainingGp]);
+      acc.rows.push({ ...row, qtyToSell, gpTowardGoal });
+      acc.shortfall = Math.max(0, acc.shortfall - gpTowardGoal);
+      return acc;
+    },
+    { rows: [], shortfall: remainingGp },
+  ).rows, [liquidationRows, items, remainingGp]);
   const bankValueAvailable = liquidationPlan.reduce(
     (total, row) => total + (row.protectedItem ? 0 : row.rawValue),
     0
