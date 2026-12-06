@@ -31,9 +31,19 @@ Read DESIGN.md before changing user-facing screens or recommendation presentatio
 
 Add Python regression cases using `unittest` and synthetic fixtures: engine cases under `engine/melvor2sim/tests/`, API and adapter cases under `backend/tests/`. For UI changes, run `npm --prefix frontend run lint` and `npm --prefix frontend run build`; include a screenshot in the pull request when layout or interactions change. State which operating systems and save versions you checked for save-integration changes.
 
-## Commits and Pull Requests
+## Commits, Branches, and GitHub Workflow
 
-The root history currently has only the initial snapshot, so no commit convention is established. Use short imperative subjects, such as `Fix selected-save parsing`. Pull requests should describe the user-visible change, list validation commands and results, and link an issue when one exists.
+- **Protected branches (`main` and `dev`):**
+  - **Never touch `main`:** Do not check out, pull, commit to, push to, or open PRs against `main`.
+  - **Read-only `dev`:** You may `git fetch` and `git pull` `dev` to stay up to date and use it as a base branch, but never commit or push directly to `dev`.
+- **Feature branches only:** By default, fetch/pull the latest `dev` and create a new feature branch from `dev` before making any edits (e.g., `git fetch origin dev && git checkout -b fix/selected-save-parsing origin/dev`). Use a short prefix (`feat/`, `fix/`, `chore/`, or `docs/`). Only branch from another feature branch if explicitly instructed to stack changes; never branch from `main`.
+- **Commits:** Use short imperative subjects (e.g., `Fix selected-save parsing`). Keep commits focused and exclude save files, generated game data, and machine-specific paths.
+- **Validation:** Run `npm --prefix frontend run check` (or the relevant lint, build, and `unittest` commands) before committing or opening a pull request.
+- **Pull requests (`gh`):**
+  - Use `gh issue create` to open issues and `gh pr create --base dev` so all PRs target `dev` (never `main`).
+  - Include the user-visible change, validation commands and results, and link the issue (`Closes #<number>`) when one exists.
+  - **Never merge PRs:** Do not run `gh pr merge`, `git merge`, or `git rebase` into `dev` or `main`. All merges are performed manually by the repository owner.
+- **Confirmation gates:** Always ask for explicit confirmation before running `git push`, `gh pr create`, or any destructive Git command (`reset --hard`, `push --force`, `branch -D`).
 
 ## Local Data and Third-Party Code
 
