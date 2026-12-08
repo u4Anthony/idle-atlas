@@ -263,7 +263,9 @@ class StatusTests(unittest.TestCase):
         return path
 
     def add_tables(self):
-        (self.tables / "actions.json").write_text("[]")
+        for name in ("actions.json", "bonus_sources.json", "entity_config.json", "items.csv"):
+            (self.tables / name).write_text("[]")
+        (self.tables / "objects").mkdir(exist_ok=True)
 
     def test_no_saves_found_names_the_folder_searched(self):
         with TestClient(create_app(self.root, dist=None)) as client:
@@ -281,6 +283,53 @@ class StatusTests(unittest.TestCase):
             "build": ["python -I -m melvor2sim.unpack_melvor", "python -I -m melvor2sim.build_tables"],
             "docs": "engine/melvor2sim/README.md#quick-start",
         })
+
+    def test_every_required_engine_table_must_exist_before_ready(self):
+        self.add_save("save_a.sav", b"x", 1_700_000_000)
+        required = ("actions.json", "bonus_sources.json", "entity_config.json", "items.csv", "objects")
+        for missing in required:
+            self.add_tables()
+            path = self.tables / missing
+            if path.is_dir():
+                path.rmdir()
+            else:
+                path.unlink()
+            with TestClient(create_app(self.root, dist=None)) as client:
+                body = client.get("/api/melvor/status").json()
+            self.assertEqual(body["state"], "engine_data_missing", missing)
+
+    def test_missing_decoded_engine_files_are_engine_data_missing(self):
+        from melvor2sim import read_save
+
+        self.add_tables()
+        self.add_save("save_a.sav", b"x", 1_700_000_000)
+
+        def player_state_only(path):
+            out = Path(read_save.OUT)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "player_state.json").write_text("{}")
+
+        with mock.patch("melvor2sim.read_save.write_decoded", player_state_only), \
+                mock.patch("melvor2sim.sim_server.calc.TABLES", self.tables), \
+                mock.patch("melvor2sim.sim_server.calc.SAVE", self.data / "save"):
+            with TestClient(create_app(self.root, dist=None)) as client, self.assertLogs("backend.server", "WARNING"):
+                body = client.get("/api/melvor/status").json()
+        self.assertEqual(body["state"], "engine_data_missing")
+        self.assertEqual(body["tablesDir"], str(self.tables))
+
+    def test_a_missing_object_during_decode_is_engine_data_missing(self):
+        self.add_tables()
+        self.add_save("save_a.sav", b"x", 1_700_000_000)
+        missing_object = self.tables / "objects" / "MasteryGuildBonus.json"
+
+        def missing_table(path):
+            raise FileNotFoundError(2, "No such file or directory", str(missing_object))
+
+        with mock.patch("melvor2sim.read_save.write_decoded", missing_table):
+            with TestClient(create_app(self.root, dist=None)) as client, self.assertLogs("backend.server", "WARNING"):
+                body = client.get("/api/melvor/status").json()
+        self.assertEqual(body["state"], "engine_data_missing")
+        self.assertEqual(body["tablesDir"], str(self.tables))
 
     def test_decode_failed_on_a_corrupt_save(self):
         self.add_tables()
