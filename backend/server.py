@@ -160,6 +160,7 @@ class GoldPlanBody(BaseModel):
 # checked in this order; each carries what the no-save screen needs to explain it.
 ENGINE_DATA_DOCS = "engine/melvor2sim/README.md#quick-start"
 ENGINE_DATA_BUILD = ["python -I -m melvor2sim.unpack_melvor", "python -I -m melvor2sim.build_tables"]
+ENGINE_TABLE_FILES = ("actions.json", "bonus_sources.json", "entity_config.json", "items.csv")
 
 
 class NoSavesFound(BaseModel):
@@ -199,6 +200,41 @@ def engine_data_dir() -> Path:
     from melvor2sim import paths
 
     return paths.DATA_DIR
+
+
+def missing_engine_data() -> list[str]:
+    """The generated tables needed before a save can be decoded and loaded."""
+    tables = engine_tables()
+    missing = [str(tables / name) for name in ENGINE_TABLE_FILES if not (tables / name).is_file()]
+    objects = tables / "objects"
+    if not objects.is_dir():
+        missing.append(str(objects))
+    return missing
+
+
+def is_engine_data_failure(exc: Exception) -> bool:
+    """Whether a profile load failed on missing engine data, rather than a bad save.
+
+    World.reload turns a missing generated file into a RuntimeError beginning "missing <path>".
+    read_save can also raise FileNotFoundError for a table or object it needs. Both paths live under
+    the engine's data directory, while a corrupt save fails in the decoder itself.
+    """
+    if isinstance(exc, FileNotFoundError):
+        path = exc.filename
+    elif isinstance(exc, RuntimeError):
+        message = str(exc)
+        if not message.startswith("missing "):
+            return False
+        path = message.removeprefix("missing ").split(" - run ", 1)[0]
+    else:
+        return False
+    if not path:
+        return False
+    try:
+        Path(path).expanduser().resolve().relative_to(engine_data_dir().resolve())
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
 
 
 def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) -> FastAPI:
@@ -262,13 +298,16 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         if not found:
             return NoSavesFound(saveRoot=str(root))
         tables = engine_tables()
-        if not (tables / "actions.json").is_file():
+        if missing_engine_data():
             return EngineDataMissing(dataDir=str(engine_data_dir()), tablesDir=str(tables))
         # An unknown id (a save deleted since the client listed it) falls back to the newest; `save` says which.
         save = saves.pick(found, q.id) or found[0]
         try:
             engine.profile(save)  # cached, so the client's next /profile for this save is a cache hit
         except Exception as exc:
+            if is_engine_data_failure(exc):
+                logger.warning("Engine data incomplete while loading save %s: %s", save.id, exc)
+                return EngineDataMissing(dataDir=str(engine_data_dir()), tablesDir=str(tables))
             logger.exception("Profile of save %s failed", save.id)
             return DecodeFailed(save=save, error=f"{type(exc).__name__}: {exc}")
         return Ready(save=save)
