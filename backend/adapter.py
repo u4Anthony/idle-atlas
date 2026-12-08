@@ -30,8 +30,10 @@ def short_id(raw_id: str) -> str:
 
 def extract_field(obj, *keys, default=None):
     for key in keys:
-        if isinstance(obj, dict) and key in obj:
-            return obj[key]
+        if isinstance(obj, dict):
+            if key in obj:
+                return obj[key]
+            continue
         if hasattr(obj, key):
             return getattr(obj, key)
     return default
@@ -1060,9 +1062,21 @@ def normalize_plan_result(
         extract_field(res, "actions", "total_actions", default=sum(s["actions"] for s in stages)) or 0.0
     )
 
-    # Secondary skills trained along the way
+    # Secondary skills trained along the way. Planner._result returns level ranges in
+    # `other_levels` and the XP gained per skill in `xp_total`; older/other callers may
+    # use the aliases below.
+    xp_total = extract_field(res, "xp_total", default={})
+    xp_by_skill = {}
+    if isinstance(xp_total, dict):
+        for raw_skill, value in xp_total.items():
+            xp = extract_field(value, "xp", "gained") if isinstance(value, dict) else value
+            if isinstance(xp, (int, float)):
+                xp_by_skill[short_id(raw_skill).lower()] = float(xp)
+
     other_skills = []
-    raw_other = extract_field(res, "other_skills", "side_skills", "extra_xp", "skill_xp", default={})
+    raw_other = extract_field(
+        res, "other_skills", "side_skills", "extra_xp", "skill_xp", "other_levels", "xp_total", default={}
+    )
     if isinstance(raw_other, dict):
         for sk, val in raw_other.items():
             if short_id(sk).lower() == skill.lower():
@@ -1081,16 +1095,33 @@ def normalize_plan_result(
             if isinstance(entry, dict):
                 sk = short_id(extract_field(entry, "skill", "name", default=""))
                 if sk and sk.lower() != skill.lower():
+                    xp = extract_field(entry, "xp", "gained")
+                    if not isinstance(xp, (int, float)):
+                        xp = xp_by_skill.get(sk.lower(), 0)
                     other_skills.append({
                         "skill": sk,
-                        "xp": float(extract_field(entry, "xp", "gained", default=0) or 0),
+                        "xp": float(xp or 0),
                         "fromLvl": extract_field(entry, "from", "from_level", "start"),
                         "toLvl": extract_field(entry, "to", "to_level", "end"),
                     })
 
+    # xp_total covers every skill that gained XP, including a secondary skill that
+    # gained XP without reaching its next level.
+    if isinstance(xp_total, dict):
+        seen = {entry["skill"].lower() for entry in other_skills}
+        for raw_skill, value in xp_total.items():
+            sk = short_id(raw_skill)
+            key = sk.lower()
+            if not sk or key == skill.lower() or key in seen:
+                continue
+            xp = extract_field(value, "xp", "gained") if isinstance(value, dict) else value
+            if isinstance(xp, (int, float)) and xp > 0:
+                other_skills.append({"skill": sk, "xp": float(xp)})
+                seen.add(key)
+
     # Leftover outputs / products
     products = []
-    raw_prod = extract_field(res, "products", "outputs", "items", "leftover", default={})
+    raw_prod = extract_field(res, "products", "outputs", "items", "leftover", "made", default={})
     if isinstance(raw_prod, dict):
         for k, v in raw_prod.items():
             if isinstance(v, (int, float)) and v > 0:

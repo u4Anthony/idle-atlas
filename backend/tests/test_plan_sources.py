@@ -62,5 +62,43 @@ class PlanSourceTests(unittest.TestCase):
         )
 
 
+class PlannerResultNormalizationTests(unittest.TestCase):
+    def test_reads_secondary_skills_and_products_from_the_planners_result_shape(self):
+        result = normalize_plan_result(
+            {
+                "kind": "skill",
+                "from": 40,
+                "to": 50,
+                "reached": 50,
+                "hours": 1,
+                "xp_needed": 1_000,
+                "segments": [],
+                "other_levels": [
+                    {"skill": "MelvorBase:Hitpoints", "from": 10, "to": 12},
+                    {"skill": "Crafting", "from": 20, "to": 21},
+                ],
+                "xp_total": {"Smithing": 1_000, "Hitpoints": 1_400, "Crafting": 300, "Magic": 50},
+                "made": [
+                    {"item": "Iron Bar", "qty": 42},
+                    {"item": "Coal Ore", "qty": 10},
+                ],
+            },
+            "Smithing",
+            50,
+            40,
+            0,
+        )
+
+        self.assertEqual(result["otherSkills"], [
+            {"skill": "Hitpoints", "xp": 1_400.0, "fromLvl": 10, "toLvl": 12},
+            {"skill": "Crafting", "xp": 300.0, "fromLvl": 20, "toLvl": 21},
+            {"skill": "Magic", "xp": 50.0},
+        ])
+        self.assertEqual(result["products"], [
+            {"name": "Iron Bar", "qty": 42.0},
+            {"name": "Coal Ore", "qty": 10.0},
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()
