@@ -40,6 +40,9 @@ class Engine:
         self.loaded = None  # (fullPath, mtimeMs) of the save the World holds
         self.profile_cache = {}  # one entry: (id, mtimeMs) -> profile response
         self.afk_inputs = {}  # the same key -> the profile's private entries /afk needs (adapter.UNIT_SECONDS...)
+        # RLock: afk holds it while calling profile, which acquires it again. It keeps the profile
+        # response and its private AFK inputs together as one snapshot.
+        self.profile_lock = threading.RLock()
         self.gold_contexts = {}  # future flag -> the rate context cmd_gold_plan reuses between targets
 
     def run(self, save: saves.SaveMeta, command, *args):
@@ -68,21 +71,25 @@ class Engine:
 
     def profile(self, save: saves.SaveMeta, force=False) -> dict:
         key = (save.id, save.mtimeMs)
-        if not force and key in self.profile_cache:
-            return self.profile_cache[key]
-        result = {"ok": True, "meta": save.model_dump(), **self.run(save, adapter.cmd_profile)}
-        self.afk_inputs = {key: {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}}
-        self.profile_cache = {key: result}
-        return result
+        with self.profile_lock:
+            if not force and key in self.profile_cache:
+                return self.profile_cache[key]
+            result = {"ok": True, "meta": save.model_dump(), **self.run(save, adapter.cmd_profile)}
+            private = {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}
+            self.afk_inputs = {key: private}
+            self.profile_cache = {key: result}
+            return result
 
     def gold_plan(self, save: saves.SaveMeta, requests: list, target_gp: float, stock: dict) -> dict:
         return self.run(save, adapter.cmd_gold_plan, requests, target_gp, stock, self.gold_contexts)
 
     def afk(self, save: saves.SaveMeta, hours: int, action: str) -> dict:
-        profile = self.profile(save)
-        private = self.afk_inputs.get((save.id, save.mtimeMs), {})
-        return adapter.cmd_afk(profile, private.get(adapter.UNIT_SECONDS, {}), hours, action,
-                               private.get(adapter.SKILL_PETS, {}))
+        with self.profile_lock:
+            profile = self.profile(save)
+            private = self.afk_inputs.get((save.id, save.mtimeMs), {})
+            unit_seconds = private.get(adapter.UNIT_SECONDS, {})
+            skill_pets = private.get(adapter.SKILL_PETS, {})
+        return adapter.cmd_afk(profile, unit_seconds, hours, action, skill_pets)
 
 
 class Events:

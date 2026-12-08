@@ -202,6 +202,109 @@ class EngineTests(unittest.TestCase):
         self.assertIsNone(self.engine.loaded)
 
 
+class EngineConcurrencyTests(unittest.TestCase):
+    def test_profile_updates_are_serialized_with_their_afk_inputs(self):
+        engine = Engine()
+        entered = threading.Barrier(2)
+        active = 0
+        max_active = 0
+        guard = threading.Lock()
+
+        def fake_run(engine_self, save, command):
+            nonlocal active, max_active
+            try:
+                entered.wait(timeout=0.5)
+            except threading.BrokenBarrierError:
+                pass
+            with guard:
+                active += 1
+                max_active = max(max_active, active)
+            time.sleep(0.02)
+            with guard:
+                active -= 1
+            return {
+                "owner": save.id,
+                adapter.UNIT_SECONDS: {"owner": save.id},
+                adapter.SKILL_PETS: {"owner": save.id},
+            }
+
+        saves_to_load = [
+            fake_save(Path("save_a.sav"), 1.0),
+            fake_save(Path("save_b.sav"), 2.0),
+        ]
+        with mock.patch.object(Engine, "run", fake_run):
+            threads = [
+                threading.Thread(target=engine.profile, args=(save,), kwargs={"force": True})
+                for save in saves_to_load
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(2)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(max_active, 1)
+        cache_key = next(iter(engine.profile_cache))
+        self.assertEqual(set(engine.afk_inputs), {cache_key})
+        profile = engine.profile_cache[cache_key]
+        private = engine.afk_inputs[cache_key]
+        self.assertEqual(private[adapter.UNIT_SECONDS]["owner"], profile["owner"])
+        self.assertEqual(private[adapter.SKILL_PETS]["owner"], profile["owner"])
+
+    def test_afk_snapshots_private_inputs_while_another_profile_loads(self):
+        engine = Engine()
+        original_profile = Engine.profile
+        save_a = fake_save(Path("save_a.sav"), 1.0)
+        save_b = fake_save(Path("save_b.sav"), 2.0)
+        a_profile_ready = threading.Event()
+        allow_a_to_continue = threading.Event()
+        b_profile_done = threading.Event()
+        afk_calls = []
+
+        def fake_run(engine_self, save, command):
+            return {
+                "owner": save.id,
+                adapter.UNIT_SECONDS: {"owner": save.id},
+                adapter.SKILL_PETS: {"owner": save.id},
+            }
+
+        def controlled_profile(engine_self, save, force=False):
+            result = original_profile(engine_self, save, force)
+            if save.id == save_a.id and not force:
+                a_profile_ready.set()
+                allow_a_to_continue.wait(1)
+            elif save.id == save_b.id:
+                b_profile_done.set()
+            return result
+
+        def fake_cmd_afk(profile, unit_seconds, hours, action, skill_pets):
+            afk_calls.append((profile, unit_seconds, skill_pets))
+            return {"ok": True}
+
+        with mock.patch.object(Engine, "run", fake_run), \
+                mock.patch.object(Engine, "profile", controlled_profile), \
+                mock.patch.object(adapter, "cmd_afk", fake_cmd_afk):
+            afk_thread = threading.Thread(target=engine.afk, args=(save_a, 1, "auto"))
+            afk_thread.start()
+            a_ready = a_profile_ready.wait(1)
+            b_thread = threading.Thread(target=engine.profile, args=(save_b,), kwargs={"force": True})
+            b_thread.start()
+            b_interleaved = b_profile_done.wait(0.5)
+            allow_a_to_continue.set()
+            afk_thread.join(2)
+            b_thread.join(2)
+
+        self.assertTrue(a_ready)
+        self.assertFalse(b_interleaved)
+        self.assertFalse(afk_thread.is_alive())
+        self.assertFalse(b_thread.is_alive())
+        self.assertEqual(len(afk_calls), 1)
+        profile, unit_seconds, skill_pets = afk_calls[0]
+        self.assertEqual(profile["owner"], save_a.id)
+        self.assertEqual(unit_seconds, {"owner": save_a.id})
+        self.assertEqual(skill_pets, {"owner": save_a.id})
+        self.assertEqual(next(iter(engine.profile_cache.values()))["owner"], save_b.id)
+
+
 class ErrorTests(unittest.TestCase):
     """Error bodies from the engine endpoints, with a stand-in World."""
 
