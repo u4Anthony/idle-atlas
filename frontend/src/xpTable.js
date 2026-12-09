@@ -5,6 +5,13 @@ export function maxLevel(table) {
   return Math.max(1, (table?.length || 2) - 1);
 }
 
+// A profile payload may omit xpTable (or send an empty one). Keep the previous table so level
+// lookups do not collapse every skill to level 1.
+export function resolveXpTable(candidate, fallback) {
+  if (Array.isArray(candidate) && candidate.length > 0) return candidate;
+  return Array.isArray(fallback) ? fallback : [];
+}
+
 export function clampLevel(table, level) {
   return Math.max(1, Math.min(maxLevel(table), Math.floor(Number(level) || 1)));
 }
