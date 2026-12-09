@@ -12,11 +12,11 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 // No answer, or one that isn't JSON (a proxy's error page): the backend is not reachable.
 class Unreachable extends Error {}
 
-async function getJson(url) {
+async function getJson(url, { signal } = {}) {
   let res;
   let data;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { signal });
     data = await res.json();
   } catch (err) {
     throw new Unreachable(err.message);
@@ -33,6 +33,9 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   const [decoderMode, setDecoderMode] = useState(null);
   // The id the next check asks about, readable from the event stream's handlers without re-subscribing.
   const selectedRef = useRef('');
+  // Only the newest refresh may update state or choose a save; abort the request it replaced.
+  const requestSeq = useRef(0);
+  const abortRef = useRef(null);
 
   const select = useCallback((id) => {
     selectedRef.current = id;
@@ -42,12 +45,22 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   // /saves (for the picker), /status, then, when ready, /profile, which the status check already cached.
   const refresh = useCallback(
     async ({ force = false } = {}) => {
+      const requestId = ++requestSeq.current;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const requestedId = selectedRef.current;
+      const isCurrent = () => requestSeq.current === requestId;
       let save;
       try {
-        const list = await getJson('/api/melvor/saves');
+        const list = await getJson('/api/melvor/saves', { signal: controller.signal });
+        if (!isCurrent()) return;
         setSaves(list.saves || []);
-        const id = selectedRef.current;
-        const status = await getJson(`/api/melvor/status${id ? `?id=${encodeURIComponent(id)}` : ''}`);
+        const status = await getJson(
+          `/api/melvor/status${requestedId ? `?id=${encodeURIComponent(requestedId)}` : ''}`,
+          { signal: controller.signal }
+        );
+        if (!isCurrent()) return;
         if (status.state !== 'ready') {
           setSaveStatus(status);
           return;
@@ -55,13 +68,15 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
         save = status.save;
         const params = new URLSearchParams({ id: status.save.id });
         if (force) params.set('force', '1');
-        const profile = await getJson(`/api/melvor/profile?${params.toString()}`);
+        const profile = await getJson(`/api/melvor/profile?${params.toString()}`, { signal: controller.signal });
+        if (!isCurrent()) return;
         onProfileUpdate?.(profile);
         setDecoderMode(profile.decoderMode);
         setLastSyncedAt(new Date());
         select(status.save.id);
         setSaveStatus(status);
       } catch (err) {
+        if (!isCurrent() || controller.signal.aborted || err?.name === 'AbortError') return;
         setSaveStatus(
           err instanceof Unreachable
             ? { state: 'unreachable', error: err.message }
@@ -71,6 +86,13 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     },
     [onProfileUpdate, select]
   );
+
+  const selectSave = useCallback((id) => {
+    select(id);
+    // Do not keep rendering the previous save while the new selection loads.
+    setSaveStatus({ state: 'checking' });
+    refresh();
+  }, [refresh, select]);
 
   const fetchPlan = useCallback(
     async ({ skill, target, mode = 'self_sufficient' }) => {
@@ -163,10 +185,19 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
 
   // The first check, and again whenever sync is resumed.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      requestSeq.current += 1;
+      abortRef.current?.abort();
+      return;
+    }
     const timer = setTimeout(() => refresh(), 0);
     return () => clearTimeout(timer);
   }, [enabled, refresh]);
+
+  useEffect(() => () => {
+    requestSeq.current += 1;
+    abortRef.current?.abort();
+  }, []);
 
   // A save that changed, or failed to read, re-checks the status, so the screen follows the save.
   useEffect(() => {
@@ -186,10 +217,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
     saveStatus,
     saves,
     selectedSaveId,
-    setSelectedSaveId: (id) => {
-      select(id);
-      refresh();
-    },
+    setSelectedSaveId: selectSave,
     lastSyncedAt,
     decoderMode,
     retry: () => refresh(),
