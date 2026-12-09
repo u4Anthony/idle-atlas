@@ -18,7 +18,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
-import { clampLevel, levelToXp, xpToLevel } from './xpTable';
+import { clampLevel, levelToXp, resolveXpTable, xpToLevel } from './xpTable';
 import { fmtNum } from './format';
 import { SKILL_LOOKUP } from './data/defaults';
 import NoSaveScreen from './ui/NoSaveScreen.jsx';
@@ -145,24 +145,27 @@ export default function App() {
     if (!incoming) return;
 
     if (incoming.items || incoming.actions || incoming.bonusesBySkill) {
-      setLiveCatalog((prev) => ({
-        character: incoming.character || prev.character,
-        items: incoming.items || prev.items,
-        actions: incoming.actions || prev.actions,
-        bonusesBySkill: incoming.bonusesBySkill || prev.bonusesBySkill,
-        masteryRanks: incoming.masteryRanks || prev.masteryRanks,
-        safety: incoming.safety || prev.safety,
-        warnings: incoming.warnings || [],
-        xpTable: incoming.xpTable || prev.xpTable,
-        plannerMaxLevel: incoming.plannerMaxLevel || prev.plannerMaxLevel,
-        saveSkills: incoming.levels
-          ? skillsFromLevels(incoming.levels, incoming.xpTable || prev.xpTable)
-          : prev.saveSkills,
-      }));
+      setLiveCatalog((prev) => {
+        const xpTable = resolveXpTable(incoming.xpTable, prev.xpTable);
+        return {
+          character: incoming.character || prev.character,
+          items: incoming.items || prev.items,
+          actions: incoming.actions || prev.actions,
+          bonusesBySkill: incoming.bonusesBySkill || prev.bonusesBySkill,
+          masteryRanks: incoming.masteryRanks || prev.masteryRanks,
+          safety: incoming.safety || prev.safety,
+          warnings: incoming.warnings || [],
+          xpTable,
+          plannerMaxLevel: incoming.plannerMaxLevel || prev.plannerMaxLevel,
+          saveSkills: incoming.levels
+            ? skillsFromLevels(incoming.levels, xpTable)
+            : prev.saveSkills,
+        };
+      });
     }
-    const xpTable = incoming.xpTable || [];
 
     setState((prev) => {
+      const xpTable = resolveXpTable(incoming.xpTable, prev.xpTable);
       let changed = false;
       const next = { ...prev };
 
