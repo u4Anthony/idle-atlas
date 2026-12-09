@@ -21,6 +21,7 @@ import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
 import { clampLevel, levelToXp, resolveXpTable, xpToLevel } from './xpTable';
 import { fmtNum } from './format';
 import { SKILL_LOOKUP } from './data/defaults';
+import { EMPTY_STATE, normalizeState } from './stateSchema';
 import NoSaveScreen from './ui/NoSaveScreen.jsx';
 import SkillLevelingWorkspace from './workspaces/SkillLeveling.jsx';
 import GoldOptimizerWorkspace from './workspaces/GoldOptimizer.jsx';
@@ -29,30 +30,6 @@ import RoiCombatWorkspace from './workspaces/RoiCombat.jsx';
 import ProfileBankWorkspace from './workspaces/ProfileBank.jsx';
 
 const STORAGE_KEY = 'mi2_optimizer_state_v1';
-
-// Skills, bank and GP come from the save. The rest is the player's own: the keep list and custom actions,
-// which the save does not hold.
-const EMPTY_STATE = {
-  gp: 0,
-  skills: {},
-  bank: {},
-  keepList: {},
-  keepListVersion: 1,
-  customActions: [],
-};
-
-// Stored or imported state laid over `base`. State saved before the no-save screen carries `presetKey`: its
-// skills and bank were seeded from a starter preset, not the player, so they are dropped and `base` keeps its
-// own. Its GP edit, keep list and custom actions are kept.
-const PRESET_SEEDED = ['presetKey', 'skills', 'bank'];
-// Hand-entered modifiers from before the save became their only source. Old state that has them still loads;
-// they are dropped.
-const RETIRED = ['masteryRank', 'modifiers', 'thugChestKey'];
-
-function keptFields(raw) {
-  const dropped = 'presetKey' in raw ? [...PRESET_SEEDED, ...RETIRED] : RETIRED;
-  return Object.fromEntries(Object.entries(raw).filter(([key]) => !dropped.includes(key)));
-}
 
 // The save's own skill levels and XP, keyed by skill id, from a profile's `levels`.
 function skillsFromLevels(levels, xpTable) {
@@ -86,7 +63,7 @@ function skillsFromLevels(levels, xpTable) {
 }
 
 function loadState(raw, base = EMPTY_STATE) {
-  return { ...base, ...keptFields(raw) };
+  return normalizeState(raw, { base, strict: false }).state;
 }
 
 
@@ -266,11 +243,16 @@ export default function App() {
         showToast('Invalid JSON: expected an object.', 'error');
         return;
       }
-      if (!Object.keys(keptFields(parsed)).some((key) => key in EMPTY_STATE)) {
+      const result = normalizeState(parsed, { base: EMPTY_STATE, strict: true });
+      if (!result.recognized) {
         showToast('Nothing to import: no Idle Atlas settings (keepList, customActions, gp, …) in this JSON.', 'error');
         return;
       }
-      setState((prev) => loadState(parsed, prev));
+      if (!result.ok) {
+        showToast(result.error || 'Invalid Idle Atlas settings.', 'error');
+        return;
+      }
+      setState((prev) => ({ ...prev, ...result.values }));
       setShowJsonModal(false);
       showToast('Profile & data imported successfully!');
     } catch {
