@@ -260,7 +260,7 @@ def extract_bonuses_and_ranks(world, warnings: list):
         for sk, r in ranks.items():
             rk = short_id(sk)
             if isinstance(r, dict):
-                ranks_out[rk] = str(extract_field(r, "name", "rank", "title", default="None"))
+                ranks_out[rk] = str(extract_field(r, "name", "rank", "title", "rank_min", "rank_max", default="None"))
             else:
                 ranks_out[rk] = str(r)
 
