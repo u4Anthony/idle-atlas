@@ -89,32 +89,61 @@ def pick(saves: list[SaveMeta], save_id: str | None) -> SaveMeta | None:
     return saves[0] if saves else None
 
 
-async def watch(root: Path, on_change):
-    """Poll the save root. The first scan only records what is there. After it, when a save appears or its
-    mtime changes, call `await on_change(save)` after a short debounce. A newer change cancels a call still
-    waiting out its debounce, not one already running."""
-    seen: dict[str, float] = {}
+async def watch(root: Path, on_change, on_delete=None):
+    """Poll the save root and report saves that appear, change, or disappear.
+
+    The first scan only records what is there. Afterwards `await on_change(save)` runs after a short
+    debounce for a new or modified save. When a previously seen save disappears, `await on_delete(save)`
+    receives its last known metadata and it is forgotten, so it can be removed from clients immediately.
+    Events are coalesced by save id while the debounce is pending, so a delete cannot be lost behind a
+    different save's change.
+    """
+    seen: dict[str, SaveMeta] = {}
+    pending: dict[str, tuple[str, SaveMeta]] = {}
     first_scan = True
     waiting: asyncio.Task | None = None
     tasks: set[asyncio.Task] = set()  # strong references until each task finishes
 
-    async def later(save):
+    async def later():
         nonlocal waiting
         await asyncio.sleep(DEBOUNCE_SECONDS)
+        batch = list(pending.values())
+        pending.clear()
         waiting = None
-        await on_change(save)
+        for kind, save in batch:
+            if kind == "delete":
+                if on_delete is not None:
+                    await on_delete(save)
+            else:
+                await on_change(save)
 
     try:
         while True:
-            for save in await asyncio.to_thread(discover, root):
+            current = await asyncio.to_thread(discover, root)
+            current_ids = set()
+            for save in current:
+                current_ids.add(save.id)
                 prev = seen.get(save.id)
-                if not first_scan and prev != save.mtimeMs:
+                if not first_scan and (prev is None or prev.mtimeMs != save.mtimeMs):
+                    pending[save.id] = ("change", save)
                     if waiting:
                         waiting.cancel()
-                    waiting = asyncio.create_task(later(save))
+                    waiting = asyncio.create_task(later())
                     tasks.add(waiting)
                     waiting.add_done_callback(tasks.discard)
-                seen[save.id] = save.mtimeMs
+                seen[save.id] = save
+            if not first_scan:
+                for save_id in list(seen):
+                    if save_id in current_ids:
+                        continue
+                    previous = seen.pop(save_id)
+                    if on_delete is not None:
+                        pending[save_id] = ("delete", previous)
+                        if waiting:
+                            waiting.cancel()
+                        waiting = asyncio.create_task(later())
+                        tasks.add(waiting)
+                        waiting.add_done_callback(tasks.discard)
             first_scan = False
             await asyncio.sleep(POLL_SECONDS)
     finally:

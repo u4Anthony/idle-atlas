@@ -257,9 +257,12 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
             logger.exception("Profile of changed save %s failed", save.id)
             events.broadcast("save-error", {"id": save.id, "error": str(exc)})
 
+    async def on_save_delete(save):
+        events.broadcast("save-deleted", {"id": save.id, "save": save.model_dump()})
+
     @contextlib.asynccontextmanager
     async def lifespan(app):
-        watcher = asyncio.create_task(saves.watch(root, on_save_change))
+        watcher = asyncio.create_task(saves.watch(root, on_save_change, on_save_delete))
         yield
         watcher.cancel()
 

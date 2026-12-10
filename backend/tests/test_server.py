@@ -139,6 +139,35 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(changes, ["1/save_new.sav"])
 
 
+    async def test_a_deleted_save_is_reported_with_its_last_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "1" / "saves").mkdir(parents=True)
+            old = root / "1" / "saves" / "save_old.sav"
+            old.write_bytes(b"x")  # there at the first scan: no event
+            changes = []
+            deleted = []
+
+            async def on_change(save):
+                changes.append(save.id)
+
+            async def on_delete(save):
+                deleted.append((save.id, save.fileName, save.size))
+
+            with mock.patch.object(saves, "POLL_SECONDS", 0.02), mock.patch.object(saves, "DEBOUNCE_SECONDS", 0.02):
+                watcher = asyncio.create_task(saves.watch(root, on_change, on_delete))
+                try:
+                    await asyncio.sleep(0.1)
+                    self.assertEqual((changes, deleted), ([], []))
+                    old.unlink()
+                    (root / "1" / "saves" / "save_new.sav").write_bytes(b"new")
+                    await asyncio.sleep(0.3)
+                finally:
+                    watcher.cancel()
+            self.assertEqual(changes, ["1/save_new.sav"])
+            self.assertEqual(deleted, [("1/save_old.sav", "save_old.sav", 1)])
+
+
 def fake_save(path: Path, mtime_ms: float) -> SaveMeta:
     return SaveMeta(id=f"1/{path.name}", steamId="1", fileName=path.name, fullPath=str(path), size=1,
                     mtimeMs=mtime_ms, updatedAt="2023-11-14T22:13:20.000Z")
