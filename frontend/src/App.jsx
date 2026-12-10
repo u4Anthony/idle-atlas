@@ -114,10 +114,27 @@ export default function App() {
     }
   }, [state]);
 
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const showToast = useCallback((msg, type = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
   }, []);
+
+  const copyJsonToClipboard = useCallback(async () => {
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') {
+        throw new Error('Clipboard API unavailable');
+      }
+      await navigator.clipboard.writeText(jsonInput);
+      showToast('Copied JSON to clipboard!');
+    } catch {
+      showToast('Could not copy automatically. Select the JSON and copy it manually.', 'error');
+    }
+  }, [jsonInput, showToast]);
 
   // Apply full live save snapshots without wiping targets or keep-list settings.
   const handleLiveProfile = useCallback((incoming) => {
@@ -531,7 +548,10 @@ export default function App() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-xl border text-sm font-medium flex items-center gap-2 ${
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+          aria-atomic="true"
+          className={`fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-medium flex items-center gap-2 ${
             toast.type === 'error'
               ? 'bg-rose-950/95 border-rose-500/40 text-rose-200'
               : 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200'
@@ -566,10 +586,7 @@ export default function App() {
             />
             <div className="flex justify-end gap-2">
               <button
-                onClick={() => {
-                  navigator.clipboard?.writeText(jsonInput);
-                  showToast('Copied JSON to clipboard!');
-                }}
+                onClick={copyJsonToClipboard}
                 className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5"
               >
                 <Copy size={14} /> Copy
