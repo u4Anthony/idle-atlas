@@ -1734,7 +1734,46 @@ def check_target(skill: str, level: int, target: int):
             f"the planner plans up to level {top}.", level + 1, top)
 
 
-def cmd_plan(world, skill: str, target: int, mode: str):
+def _world_with_levels(world, levels: dict | None):
+    """A copy of `world` whose skills start at the supplied what-if levels, for one plan.
+
+    Unknown skills and invalid levels are ignored. The caller's World is never mutated.
+    """
+    if not isinstance(levels, dict) or not levels:
+        return world
+    from melvor2sim import planner
+
+    state = copy.deepcopy(world.state)
+    skills = state.get("skills") or {}
+    keys = {short_id(key).casefold(): key for key in skills}
+    changed = False
+    for raw_skill, raw_level in levels.items():
+        key = keys.get(short_id(raw_skill).casefold())
+        if key is None:
+            continue
+        try:
+            level = int(raw_level)
+        except (TypeError, ValueError):
+            continue
+        level = max(1, min(planner.MAX_LEVEL, level))
+        info = skills.get(key)
+        skills[key] = {
+            **(info if isinstance(info, dict) else {}),
+            "level": level,
+            "xp": float(planner.XP[level]),
+        }
+        changed = True
+    if not changed:
+        return world
+
+    world_copy = copy.copy(world)
+    world_copy.state = state
+    world_copy.planner = world.planner.__class__(world_copy)
+    return world_copy
+
+
+def cmd_plan(world, skill: str, target: int, mode: str, levels: dict | None = None):
+    world = _world_with_levels(world, levels)
     state = world.state
 
     # Match exact skill key used by melvor2sim Planner

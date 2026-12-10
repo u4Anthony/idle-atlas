@@ -97,13 +97,16 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   }, [refresh, select]);
 
   const fetchPlan = useCallback(
-    async ({ skill, target, mode = 'self_sufficient' }) => {
+    async ({ skill, target, mode = 'self_sufficient', levels = null }) => {
       const params = new URLSearchParams({
         skill,
         target: String(target),
         mode,
       });
       if (selectedSaveId) params.set('id', selectedSaveId);
+      if (levels && Object.keys(levels).length > 0) {
+        params.set('levels', JSON.stringify(levels));
+      }
       const res = await fetch(`/api/melvor/plan?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {

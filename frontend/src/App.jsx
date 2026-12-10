@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
 import { useModalFocus } from './hooks/useModalFocus';
+import { useSkillOverrides } from './hooks/useSkillOverrides';
 import { clampLevel, levelToXp, resolveXpTable, xpToLevel } from './xpTable';
 import { fmtNum } from './format';
 import { SKILL_LOOKUP } from './data/defaults';
@@ -176,9 +177,17 @@ export default function App() {
 
       if (incoming.levels && typeof incoming.levels === 'object') {
         const saveSkills = skillsFromLevels(incoming.levels, xpTable);
-        const skillsChanged = Object.keys(saveSkills).length > 0;
-        const nextSkills = { ...prev.skills, ...saveSkills };
-
+        const overrides = prev.skillOverrides || {};
+        const nextSkills = { ...prev.skills };
+        let skillsChanged = false;
+        for (const [skillId, saveSkill] of Object.entries(saveSkills)) {
+          if (overrides[skillId]) continue;
+          const current = nextSkills[skillId];
+          if (!current || current.level !== saveSkill.level || current.xp !== saveSkill.xp) {
+            nextSkills[skillId] = saveSkill;
+            skillsChanged = true;
+          }
+        }
         if (skillsChanged) {
           next.skills = nextSkills;
           changed = true;
@@ -203,6 +212,12 @@ export default function App() {
       return changed ? next : prev;
     });
   }, []);
+
+  const { updateSkillLevel, resetSkillLevel, resetEphemeralSkill, resetEphemeralSkills } = useSkillOverrides(
+    setState,
+    liveCatalog.xpTable,
+    liveCatalog.saveSkills
+  );
 
   const liveSync = useMelvorLiveSync({
     onProfileUpdate: handleLiveProfile,
@@ -457,6 +472,7 @@ export default function App() {
                   aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     if (locked) return;
+                    if (item.id !== activeTab) resetEphemeralSkills();
                     setActiveTab(item.id);
                     setMobileMenuOpen(false);
                   }}
@@ -525,6 +541,9 @@ export default function App() {
                   liveCatalog={liveCatalog}
                   liveSync={liveSync}
                   liveSyncEnabled={liveSyncEnabled}
+                  onUpdateSkillLevel={updateSkillLevel}
+                  onResetSkillLevel={resetSkillLevel}
+                  onResetEphemeralSkill={resetEphemeralSkill}
                 />
               )}
               {activeTab === 'gold' && (
@@ -548,6 +567,9 @@ export default function App() {
                   setState={setState}
                   items={activeItems}
                   xpTable={liveCatalog.xpTable}
+                  saveSkills={liveCatalog.saveSkills}
+                  onUpdateSkillLevel={updateSkillLevel}
+                  onResetSkillLevel={resetSkillLevel}
                   showToast={showToast}
                 />
               )}

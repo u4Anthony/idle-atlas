@@ -6,6 +6,7 @@ export const EMPTY_STATE = {
   bank: {},
   keepList: {},
   keepReasons: {},
+  skillOverrides: {},
   keepListVersion: 1,
   customActions: [],
 };
@@ -72,6 +73,23 @@ function normalizeSkills(value, strict) {
     };
   }
   return { ok: true, value: skills };
+}
+
+function normalizeSkillOverrides(value, strict) {
+  if (!isRecord(value)) return invalid(strict, 'skillOverrides must be an object of override sources.');
+  const overrides = {};
+  for (const [key, source] of Object.entries(value)) {
+    if (!isSafeKey(key)) continue;
+    // Older exports stored `true`; those edits were sticky, so treat them as Profile & Bank edits.
+    if (source === false) continue;
+    const normalized = source === true ? 'profile' : source;
+    if (normalized !== 'profile' && normalized !== 'leveling') {
+      if (strict) return { ok: false, error: `skillOverrides.${key} must be "profile" or "leveling".` };
+      continue;
+    }
+    overrides[key] = normalized;
+  }
+  return { ok: true, value: overrides };
 }
 
 function normalizeBank(value, strict) {
@@ -180,6 +198,7 @@ const NORMALIZERS = {
   bank: normalizeBank,
   keepList: normalizeKeepList,
   keepReasons: normalizeKeepReasons,
+  skillOverrides: normalizeSkillOverrides,
   keepListVersion: normalizeKeepListVersion,
   customActions: normalizeCustomActions,
 };

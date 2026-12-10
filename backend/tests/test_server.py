@@ -366,6 +366,15 @@ class ErrorTests(unittest.TestCase):
         res = self.get("/api/melvor/plan?skill=Nope&target=99")
         self.assertEqual((res.status_code, res.json()), (400, {"ok": False, "error": "Unknown skill: Nope"}))
 
+    def test_plan_levels_are_validated_and_passed_to_the_planner(self):
+        with mock.patch.object(adapter, "cmd_plan", return_value={"ok": True}) as cmd:
+            res = self.get("/api/melvor/plan?skill=Mining&target=50&levels=%7B%22Mining%22%3A40%7D")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(cmd.call_args.args[1:], ("Mining", 50, "self_sufficient", {"Mining": 40}))
+
+        self.assertEqual(self.get("/api/melvor/plan?levels=nope").status_code, 400)
+        self.assertEqual(self.get("/api/melvor/plan?levels=%5B%5D").status_code, 400)
+
 
 class StatusTests(unittest.TestCase):
     """GET /api/melvor/status: each state from synthetic inputs (an empty root, an empty data dir, a corrupt .sav)."""
