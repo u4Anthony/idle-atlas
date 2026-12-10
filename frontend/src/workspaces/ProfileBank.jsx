@@ -181,6 +181,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
                     type="number"
                     min={1}
                     max={maxLevel(xpTable)}
+                    aria-label={`${s.id} level`}
                     value={state.skills[s.id]?.level || 1}
                     onChange={(e) => updateSkillLevel(s.id, e.target.value)}
                     className="w-14 bg-[#131a26] border border-slate-700 rounded-lg px-2 py-1 text-xs text-right text-white font-bold"
@@ -207,6 +208,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
               <input
                 type="text"
                 placeholder="Search items..."
+                aria-label="Search bank items"
                 value={bankSearch}
                 onChange={(e) => {
                   setBankSearch(e.target.value);
@@ -306,7 +308,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-medium text-slate-200 truncate">{item.name}</div>
-                    <div className="text-[10px] text-slate-500">
+                    <div className="text-[10px] text-slate-400">
                       {item.sell || 0} GP · {categories.length > 0 ? categories.map(categoryLabel).join(', ') : 'Other'}
                     </div>
                   </div>
@@ -328,7 +330,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
                       className={`p-1.5 rounded-lg border ${
                         state.keepList[id]
                           ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                          : 'bg-slate-800 text-slate-500 border-slate-700'
+                          : 'bg-slate-800 text-slate-400 border-slate-700'
                       }`}
                     >
                       {state.keepList[id] ? <Lock size={12} /> : <Unlock size={12} />}
@@ -343,7 +345,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
                     onChange={(e) => updateKeepReason(id, e.target.value)}
                     placeholder="Reason protected (optional)"
                     aria-label={`Protection reason for ${item.name}`}
-                    className="w-full rounded-lg border border-slate-800 bg-[#131a26] px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-sky-500/60 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-800 bg-[#131a26] px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-400 focus:border-sky-500/60 focus:outline-none"
                   />
                 )}
               </div>
@@ -389,12 +391,14 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
           <input
             type="text"
             placeholder="Action Name"
+            aria-label="Custom action name"
             value={newRecipe.name}
             onChange={(e) => setNewRecipe({ ...newRecipe, name: e.target.value })}
             className="col-span-2 bg-[#0b0f17] border border-slate-700 rounded-lg px-3 py-2 text-white"
           />
           <select
             value={newRecipe.skill}
+            aria-label="Custom action skill"
             onChange={(e) => setNewRecipe({ ...newRecipe, skill: e.target.value })}
             className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
           >
@@ -403,6 +407,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
           <input
             type="number"
             placeholder="Lv"
+            aria-label="Custom action level"
             value={newRecipe.level}
             onChange={(e) => setNewRecipe({ ...newRecipe, level: e.target.value })}
             className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
@@ -410,6 +415,7 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
           <input
             type="number"
             placeholder="XP"
+            aria-label="Custom action XP"
             value={newRecipe.xp}
             onChange={(e) => setNewRecipe({ ...newRecipe, xp: e.target.value })}
             className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"

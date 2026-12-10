@@ -107,9 +107,9 @@ function ResourcePath({ row, plan, useBankItems, loadError }) {
         <div className="border-l border-slate-700 pl-3 space-y-1.5">
           {steps.map((step, index) => (
             <div key={`${step.key}-${index}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
-              <span className="text-slate-500">{index + 1}.</span>
+              <span className="text-slate-400">{index + 1}.</span>
               <span className="font-medium text-slate-200">{step.name}</span>
-              {step.skill && <span className="text-slate-500">({step.skill})</span>}
+              {step.skill && <span className="text-slate-400">({step.skill})</span>}
               <span className="text-slate-400">
                 {step.kind === 'shop' ? 'Buy' : step.kind === 'passive' ? 'Gather' : actionVerb(step.skill)}{' '}
                 {fmtExact(step.remaining)} {step.itemName || step.name}
@@ -118,7 +118,7 @@ function ResourcePath({ row, plan, useBankItems, loadError }) {
               {step.bankUsed > 0 && (
                 <span className="text-sky-300">{fmtExact(step.bankUsed)} from bank</span>
               )}
-              <span className="text-slate-500">
+              <span className="text-slate-400">
                 {step.kind === 'passive'
                   ? 'passive supply'
                   : step.seconds > 0
@@ -584,7 +584,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-200 font-medium">
                         {row.action.name}{' '}
-                        <span className="text-slate-500">({row.action.skill} Lv {row.action.level})</span>
+                        <span className="text-slate-400">({row.action.skill} Lv {row.action.level})</span>
                         {row.futureMethod && (
                           <span className="ml-2 rounded border border-violet-400/30 bg-violet-400/10 px-1.5 py-0.5 text-[10px] text-violet-200">
                             Future unlock
@@ -613,18 +613,18 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
             <table className="w-full text-xs text-left">
               <thead className="text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-2 pr-3">Method</th>
-                  <th className="py-2 pr-3">Skill / Lv</th>
-                  <th className="py-2 pr-3 text-right">{rateTitle}</th>
-                  <th className="py-2 pr-3 text-right">To Sell</th>
-                  <th className="py-2 pr-3 text-right" title="Raw materials, every intermediate step, then one final item">
+                  <th scope="col" className="py-2 pr-3">Method</th>
+                  <th scope="col" className="py-2 pr-3">Skill / Lv</th>
+                  <th scope="col" className="py-2 pr-3 text-right">{rateTitle}</th>
+                  <th scope="col" className="py-2 pr-3 text-right">To Sell</th>
+                  <th scope="col" className="py-2 pr-3 text-right" title="Raw materials, every intermediate step, then one final item">
                     Full Cycle
                   </th>
-                  <th className="py-2 pr-3 text-right">
+                  <th scope="col" className="py-2 pr-3 text-right">
                     {goalMode === 'total' ? 'Time for' : 'Time to earn'} {fmtNum(remainingGp)} GP
                   </th>
-                  <th className="py-2 pr-3 text-right">XP/hr</th>
-                  <th className="py-2 text-right">Flags</th>
+                  <th scope="col" className="py-2 pr-3 text-right">XP/hr</th>
+                  <th scope="col" className="py-2 text-right">Flags</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -671,7 +671,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
                           {qty == null ? '—' : (
                             <div>
                               <span>{fmtExact(qty)}</span>
-                              <span className="ml-1 text-[10px] text-slate-500">{isItem ? 'items' : 'runs'}</span>
+                              <span className="ml-1 text-[10px] text-slate-400">{isItem ? 'items' : 'runs'}</span>
                               {useBankItems && r.plan?.fromBank > 0 && (
                                   <div className="text-[10px] text-sky-300">
                                     {fmtExact(r.plan.fromBank)} bank · {fmtExact(r.plan.toCraft)} craft
@@ -756,16 +756,16 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
           <table className="w-full text-xs text-left">
             <thead className="text-slate-400 border-b border-slate-800">
               <tr>
-                <th className="py-2 pr-3">Item (Qty)</th>
-                <th className="py-2 pr-3 text-right">Raw Value</th>
-                <th className="py-2 pr-3 text-right">Sell Toward Goal</th>
-                <th className="py-2 pr-3 text-right">GP Toward Goal</th>
-                <th className="py-2 pr-3">Best Processing</th>
-                <th className="py-2 pr-3 text-right">Extra Profit</th>
-                <th className="py-2 pr-3 text-right" title="Extra profit over a raw sale, divided by the full production time">
+                <th scope="col" className="py-2 pr-3">Item (Qty)</th>
+                <th scope="col" className="py-2 pr-3 text-right">Raw Value</th>
+                <th scope="col" className="py-2 pr-3 text-right">Sell Toward Goal</th>
+                <th scope="col" className="py-2 pr-3 text-right">GP Toward Goal</th>
+                <th scope="col" className="py-2 pr-3">Best Processing</th>
+                <th scope="col" className="py-2 pr-3 text-right">Extra Profit</th>
+                <th scope="col" className="py-2 pr-3 text-right" title="Extra profit over a raw sale, divided by the full production time">
                    Full-Chain GP/hr
                  </th>
-                <th className="py-2 text-right">Recommendation</th>
+                <th scope="col" className="py-2 text-right">Recommendation</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">

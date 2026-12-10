@@ -150,7 +150,7 @@ function SkillLevelingWorkspace({
             Plans use your other skill levels, unlocked Astrology bonuses, available actions and bank resources.
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Plan mode">
           {[
             { id: 'bank_first', label: 'Available Now · Use Bank' },
             { id: 'self_sufficient', label: 'Available Now · Gather/Buy' },
@@ -158,6 +158,8 @@ function SkillLevelingWorkspace({
           ].map((m) => (
             <button
               key={m.id}
+              type="button"
+              aria-pressed={mode === m.id}
               onClick={() => setMode(m.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition border ${
                 mode === m.id
@@ -174,8 +176,9 @@ function SkillLevelingWorkspace({
       {/* Controls Card */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-[#131a26] border border-slate-800 rounded-2xl p-4">
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Target Skill</label>
+          <label htmlFor="skill-leveling-target-skill" className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Target Skill</label>
           <select
+            id="skill-leveling-target-skill"
             value={selectedSkill}
             onChange={(e) => setSelectedSkill(e.target.value)}
             className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
@@ -189,20 +192,23 @@ function SkillLevelingWorkspace({
         </div>
 
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Current Level</label>
+          <label htmlFor="skill-leveling-current-level" className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Current Level</label>
           <input
+            id="skill-leveling-current-level"
             type="number"
             value={currentSkill.level}
             readOnly
+            aria-describedby="skill-leveling-current-xp"
             className="w-full bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none"
           />
-          <div className="text-[11px] text-slate-500 mt-1">{fmtExact(currentSkill.xp)} XP</div>
+          <div id="skill-leveling-current-xp" className="text-[11px] text-slate-400 mt-1">{fmtExact(currentSkill.xp)} XP</div>
         </div>
 
         <div className="md:col-span-2">
-          <label className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Target Level</label>
+          <label htmlFor="skill-leveling-target-level" className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Target Level</label>
           <div className="flex items-center gap-2 flex-wrap">
             <input
+              id="skill-leveling-target-level"
               type="number"
               min={minTarget}
               max={plannerMax}
@@ -220,6 +226,8 @@ function SkillLevelingWorkspace({
             ].filter((chip) => chip.lvl >= minTarget && chip.lvl <= plannerMax).map((chip) => (
               <button
                 key={chip.lvl}
+                type="button"
+                aria-pressed={targetLevel === chip.lvl}
                 onClick={() => setTargetLevel(chip.lvl)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
                   targetLevel === chip.lvl

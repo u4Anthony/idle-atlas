@@ -49,7 +49,7 @@ function StageAllocationCard({ title, stages, totalHours, note, warning, future 
               {' '}· {fmtNum(stages[activeStage].xpHr)} XP/hr
             </>
           ) : (
-            <span className="text-slate-500">Hover or focus a stage for its time and rate.</span>
+            <span className="text-slate-400">Hover or focus a stage for its time and rate.</span>
           )}
         </div>
         <div
@@ -80,12 +80,12 @@ function StageAllocationCard({ title, stages, totalHours, note, warning, future 
         <table className="w-full text-xs text-left">
           <thead className="text-slate-400 border-b border-slate-800">
             <tr>
-              <th className="py-2 pr-3">Stage</th>
-              <th className="py-2 pr-3">Optimal Action & Resources</th>
-              <th className="py-2 pr-3 text-right">XP</th>
-              <th className="py-2 pr-3 text-right">Actions</th>
-              <th className="py-2 pr-3 text-right">XP/hr</th>
-              <th className="py-2 text-right">Time</th>
+              <th scope="col" className="py-2 pr-3">Stage</th>
+              <th scope="col" className="py-2 pr-3">Optimal Action & Resources</th>
+              <th scope="col" className="py-2 pr-3 text-right">XP</th>
+              <th scope="col" className="py-2 pr-3 text-right">Actions</th>
+              <th scope="col" className="py-2 pr-3 text-right">XP/hr</th>
+              <th scope="col" className="py-2 text-right">Time</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
@@ -175,11 +175,11 @@ function StageAllocationCard({ title, stages, totalHours, note, warning, future 
             <table className="w-full text-xs text-left">
               <thead className="sticky top-0 bg-[#131a26] text-slate-400 border-b border-slate-800">
                 <tr>
-                  <th className="py-1.5 pr-3">Material</th>
-                  <th className="py-1.5 px-3 text-right">Required total</th>
-                  <th className="py-1.5 px-3 text-right">In bank</th>
-                  <th className="py-1.5 px-3 text-right">Passive</th>
-                  <th className="py-1.5 pl-3 text-right">Shop bought</th>
+                  <th scope="col" className="py-1.5 pr-3">Material</th>
+                  <th scope="col" className="py-1.5 px-3 text-right">Required total</th>
+                  <th scope="col" className="py-1.5 px-3 text-right">In bank</th>
+                  <th scope="col" className="py-1.5 px-3 text-right">Passive</th>
+                  <th scope="col" className="py-1.5 pl-3 text-right">Shop bought</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
