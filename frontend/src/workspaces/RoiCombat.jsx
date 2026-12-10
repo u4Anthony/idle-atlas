@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { CheckCircle2, Lock } from 'lucide-react';
-import { fmtNum, fmtExact, fmtTime } from '../format';
+import { useMemo, useState } from 'react';
+import { CheckCircle2, HelpCircle, Lock } from 'lucide-react';
+import { fmtNum, fmtSigned, fmtExact, fmtTime } from '../format';
+import { roiChart, roiMetrics } from '../roi';
 import KpiCard from '../ui/KpiCard.jsx';
 import NumField from '../ui/NumField.jsx';
 
@@ -8,22 +9,45 @@ import NumField from '../ui/NumField.jsx';
 // WORKSPACE 4: UPGRADE ROI, UNLOCK ROADMAP & COMBAT/DROP TOOLS
 // ============================================================================
 
-const ROI_EXAMPLES = [
-  { name: 'Ranching Enclosure', gpCost: 18000, prepHrs: 0.25, baseGpHr: 45000, gainGpHr: 12000 },
-  { name: 'Thug Chest Key Grind', gpCost: 0, prepHrs: 2.5, baseGpHr: 60000, gainGpHr: 110000 },
-  { name: 'Agility Gathering Gear', gpCost: 4200, prepHrs: 0, baseGpHr: 25000, gainGpHr: 3800 },
-  { name: 'Astrology Star Forge', gpCost: 50000, prepHrs: 4, baseGpHr: 85000, gainGpHr: 24000 },
-];
-
 function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
-  const [roi, setRoi] = useState(ROI_EXAMPLES[0]);
+  const [roi, setRoi] = useState({ gpCost: 0, prepHrs: 0, baseGpHr: 0, targetGpHr: 0 });
+  const [baseActionId, setBaseActionId] = useState('');
+  const [targetActionId, setTargetActionId] = useState('');
+  const [roiHover, setRoiHover] = useState(null);
+  const { totalCapitalCost, gainGpHr, breakEvenHours, net24h, net7d } = roiMetrics(roi);
+  const chart = roiChart({ totalCapitalCost, gainGpHr, breakEvenHours });
   // Availability/safety use the save's levels, not Profile & Bank's what-if edits.
   const saveSkills = liveCatalog?.saveSkills;
   const availabilitySkills = saveSkills && Object.keys(saveSkills).length > 0 ? saveSkills : state.skills;
-  const totalCapitalCost = roi.gpCost + roi.prepHrs * roi.baseGpHr;
-  const breakEvenHours = roi.gainGpHr > 0 ? totalCapitalCost / roi.gainGpHr : Infinity;
-  const net24h = roi.gainGpHr * 24 - totalCapitalCost;
-  const net7d = roi.gainGpHr * 168 - totalCapitalCost;
+  const liveRateOptions = useMemo(() => (liveCatalog?.actions || [])
+    .map((action) => ({
+      id: action.id,
+      name: action.name,
+      skill: action.skill,
+      rate: Number(action.liveGpHr),
+    }))
+    .filter((option) => option.id && Number.isFinite(option.rate) && option.rate > 0)
+    .sort((a, b) => b.rate - a.rate),
+  [liveCatalog?.actions]);
+  const selectBaseAction = (id) => {
+    setBaseActionId(id);
+    const option = liveRateOptions.find((candidate) => candidate.id === id);
+    if (option) setRoi((current) => ({ ...current, baseGpHr: Math.round(option.rate) }));
+  };
+  const selectTargetAction = (id) => {
+    setTargetActionId(id);
+    const option = liveRateOptions.find((candidate) => candidate.id === id);
+    if (option) setRoi((current) => ({ ...current, targetGpHr: Math.round(option.rate) }));
+  };
+  const moveRoiHover = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const svgX = ((event.clientX - rect.left) / rect.width) * 320;
+    const ratio = Math.max(0, Math.min(1,
+      (svgX - chart.plot.left) / (chart.plot.right - chart.plot.left)));
+    const hour = ratio * chart.chartMaxH;
+    const value = chart.netAtHour(hour);
+    setRoiHover({ hour, value, x: chart.xFor(hour), y: chart.yFor(value) });
+  };
   const liveSafety = liveCatalog?.safety;
   const [activityGroup, setActivityGroup] = useState('combat');
   const [targetId, setTargetId] = useState('');
@@ -84,22 +108,7 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
   const p90 = dropDenom === 1 ? 1 : Math.ceil(Math.log(0.1) / Math.log(1 - p));
   const p99 = dropDenom === 1 ? 1 : Math.ceil(Math.log(0.01) / Math.log(1 - p));
 
-  const unlocks = [
-    { name: 'Astrology Unlock', req: 'Woodcutting 8', ok: (availabilitySkills.Woodcutting?.level || 1) >= 8 },
-    { name: 'Hunting Unlock', req: 'Crafting 3 (+5 Basic Snares)', ok: (availabilitySkills.Crafting?.level || 1) >= 3 },
-    { name: 'Runecrafting Unlock', req: 'Mining 8 & Crafting 5', ok: (availabilitySkills.Mining?.level || 1) >= 8 && (availabilitySkills.Crafting?.level || 1) >= 5 },
-    { name: 'Agility Unlock', req: 'Cooking 15', ok: (availabilitySkills.Cooking?.level || 1) >= 15 },
-    { name: 'Star Forge', req: 'Astrology 45 & Smithing 45', ok: (availabilitySkills.Astrology?.level || 1) >= 45 && (availabilitySkills.Smithing?.level || 1) >= 45 },
-    { name: 'Act 2 Readiness', req: 'Combat / Gathering ~Lv 70', ok: (availabilitySkills.Hitpoints?.level || 1) >= 70 },
-    { name: 'Infernal Pickaxe', req: 'Smithing 98', ok: (availabilitySkills.Smithing?.level || 1) >= 98 },
-    { name: "Kraken's Domain", req: 'Fishing 99 (+200 Overminds)', ok: (availabilitySkills.Fishing?.level || 1) >= 99 },
-  ];
-
-  const chartMaxH = Math.max(24, Math.min(200, Math.ceil((Number.isFinite(breakEvenHours) ? breakEvenHours : 24) * 2)));
-  const minVal = -totalCapitalCost;
-  const maxVal = roi.gainGpHr * chartMaxH - totalCapitalCost;
-  const range = Math.max(1, maxVal - minVal);
-  const zeroY = 100 - ((0 - minVal) / range) * 80 - 10;
+  const unlocks = Array.isArray(liveCatalog?.unlocks) ? liveCatalog.unlocks : [];
 
   return (
     <div className="space-y-6">
@@ -117,25 +126,71 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
             <h3 className="text-sm font-bold text-white">Upgrade ROI & Payback Calculator</h3>
           </div>
           <p className="text-xs leading-relaxed text-slate-400">
-            Choose an example or enter your own numbers. Break-even = (GP cost + prep hours × baseline GP/hr) ÷ added GP/hr.
-            The 24-hour and 7-day totals assume the added rate stays constant.
+            Compare two GP/hr values from the live profile or enter your own. Break-even = (GP cost + prep hours × current GP/hr)
+            ÷ (upgraded GP/hr − current GP/hr). The 24-hour and 7-day totals assume the new rate stays constant.
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {ROI_EXAMPLES.map((pr) => (
-              <button
-                key={pr.name}
-                onClick={() => setRoi(pr)}
-                className="px-2.5 py-1 rounded-lg bg-[#0b0f17] border border-slate-800 hover:border-amber-500/40 text-xs text-slate-300"
-              >
-                {pr.name}
-              </button>
-            ))}
-          </div>
+          {liveRateOptions.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="block">
+                <span className="mb-1 block text-slate-400">Current rate from live action</span>
+                <select
+                  value={baseActionId}
+                  onChange={(event) => selectBaseAction(event.target.value)}
+                  className="w-full bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
+                >
+                  <option value="">Manual entry</option>
+                  {liveRateOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name} · {option.skill} · {fmtNum(option.rate)} GP/hr
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-slate-400">Upgraded rate from live action</span>
+                <select
+                  value={targetActionId}
+                  onChange={(event) => selectTargetAction(event.target.value)}
+                  className="w-full bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
+                >
+                  <option value="">Manual entry</option>
+                  {liveRateOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name} · {option.skill} · {fmtNum(option.rate)} GP/hr
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 text-xs">
             <NumField label="GP Cost" value={roi.gpCost} onChange={(v) => setRoi({ ...roi, gpCost: v })} />
             <NumField label="Prep Time (hrs)" value={roi.prepHrs} step={0.25} onChange={(v) => setRoi({ ...roi, prepHrs: v })} />
-            <NumField label="Baseline GP/hr" value={roi.baseGpHr} onChange={(v) => setRoi({ ...roi, baseGpHr: v })} />
-            <NumField label="+GP/hr Gain" value={roi.gainGpHr} onChange={(v) => setRoi({ ...roi, gainGpHr: v })} />
+            <NumField
+              label="Current GP/hr"
+              value={roi.baseGpHr}
+              onChange={(v) => {
+                setBaseActionId('');
+                setRoi({ ...roi, baseGpHr: v });
+              }}
+            />
+            <NumField
+              label="Upgraded GP/hr"
+              value={roi.targetGpHr}
+              onChange={(v) => {
+                setTargetActionId('');
+                setRoi({ ...roi, targetGpHr: v });
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 text-[11px] text-slate-400">
+            <span>
+              Added rate:{' '}
+              <strong className={gainGpHr > 0 ? 'text-emerald-400' : gainGpHr < 0 ? 'text-rose-400' : 'text-slate-300'}>
+                {fmtSigned(gainGpHr)} GP/hr
+              </strong>
+            </span>
+            <span>Prep opportunity cost: {fmtNum(roi.prepHrs * roi.baseGpHr)} GP</span>
           </div>
           <div className="grid grid-cols-3 gap-2 pt-1">
             <KpiCard label="Break-Even" value={fmtTime(breakEvenHours)} accent="text-amber-400" compact />
@@ -143,47 +198,146 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
             <KpiCard label="Net @ 7d" value={fmtNum(net7d)} accent={net7d >= 0 ? 'text-emerald-400' : 'text-rose-400'} compact />
           </div>
           <div className="bg-[#0b0f17] border border-slate-800 rounded-xl p-3">
-            <div className="text-[11px] text-slate-400 mb-1">Cumulative Net Profit Curve (0 → {chartMaxH}h)</div>
-            <svg viewBox="0 0 300 100" className="w-full h-24 overflow-visible">
-              <line x1="0" y1={zeroY} x2="300" y2={zeroY} stroke="#475569" strokeDasharray="4 4" strokeWidth="1" />
-              <line x1="0" y1="90" x2="300" y2="10" stroke="#f59e0b" strokeWidth="2.5" />
-              {Number.isFinite(breakEvenHours) && breakEvenHours <= chartMaxH && (
-                <circle
-                  cx={(breakEvenHours / chartMaxH) * 300}
-                  cy={zeroY}
-                  r="4"
-                  fill="#10b981"
-                />
+            <div className="text-[11px] text-slate-400 mb-1">
+              Cumulative Net Profit Curve (0 → {fmtTime(chart.chartMaxH)})
+            </div>
+            <div className="relative">
+              <svg
+                viewBox="0 0 320 140"
+                className="w-full h-40 overflow-visible"
+                role="img"
+                aria-label={`Cumulative net profit curve. Break-even: ${fmtTime(breakEvenHours)}.`}
+                onPointerMove={moveRoiHover}
+                onPointerLeave={() => setRoiHover(null)}
+              >
+                <defs>
+                  <linearGradient id="roiArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <line x1={chart.plot.left} y1={chart.plot.top} x2={chart.plot.left} y2={chart.plot.bottom} stroke="#475569" strokeWidth="1" />
+                <line x1={chart.plot.left} y1={chart.plot.bottom} x2={chart.plot.right} y2={chart.plot.bottom} stroke="#475569" strokeWidth="1" />
+                <line x1={chart.plot.left} y1={chart.zeroY} x2={chart.plot.right} y2={chart.zeroY} stroke="#475569" strokeDasharray="4 4" strokeWidth="1" />
+                <path d={chart.areaPath} fill="url(#roiArea)" />
+                <path d={chart.linePath} fill="none" stroke="#f59e0b" strokeWidth="2.5" />
+                <text x={chart.plot.left - 4} y={chart.yFor(chart.yMax) + 3} textAnchor="end" fontSize="8" fill="#94a3b8">
+                  {fmtNum(chart.yMax)}
+                </text>
+                <text x={chart.plot.left - 4} y={chart.zeroY + 3} textAnchor="end" fontSize="8" fill="#94a3b8">0</text>
+                <text x={chart.plot.left - 4} y={chart.yFor(chart.yMin) - 2} textAnchor="end" fontSize="8" fill="#94a3b8">
+                  {fmtNum(chart.yMin)}
+                </text>
+                <text x={chart.plot.left} y={chart.plot.bottom + 14} textAnchor="start" fontSize="8" fill="#94a3b8">0h</text>
+                <text x={(chart.plot.left + chart.plot.right) / 2} y={chart.plot.bottom + 14} textAnchor="middle" fontSize="8" fill="#94a3b8">
+                  {fmtTime(chart.chartMaxH / 2)}
+                </text>
+                <text x={chart.plot.right} y={chart.plot.bottom + 14} textAnchor="end" fontSize="8" fill="#94a3b8">
+                  {fmtTime(chart.chartMaxH)}
+                </text>
+                <text x={(chart.plot.left + chart.plot.right) / 2} y={137} textAnchor="middle" fontSize="8" fill="#64748b">
+                  Elapsed time
+                </text>
+                {Number.isFinite(breakEvenHours) && (
+                  <g>
+                    <line
+                      x1={chart.xFor(breakEvenHours)}
+                      y1={chart.plot.top}
+                      x2={chart.xFor(breakEvenHours)}
+                      y2={chart.plot.bottom}
+                      stroke="#10b981"
+                      strokeDasharray="3 3"
+                      strokeWidth="1"
+                    />
+                    <circle cx={chart.xFor(breakEvenHours)} cy={chart.zeroY} r="4" fill="#10b981" />
+                    <text
+                      x={Math.min(chart.xFor(breakEvenHours) + 6, 250)}
+                      y={chart.plot.top + 8}
+                      textAnchor="start"
+                      fontSize="8"
+                      fill="#6ee7b7"
+                    >
+                      Break-even
+                    </text>
+                  </g>
+                )}
+                {roiHover && (
+                  <g pointerEvents="none">
+                    <line x1={roiHover.x} y1={chart.plot.top} x2={roiHover.x} y2={chart.plot.bottom} stroke="#cbd5e1" strokeOpacity="0.35" />
+                    <circle cx={roiHover.x} cy={roiHover.y} r="3.5" fill={roiHover.value >= 0 ? '#10b981' : '#f43f5e'} />
+                  </g>
+                )}
+              </svg>
+              {roiHover && (
+                <div
+                  className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-slate-700 bg-[#202b35] px-2 py-1 text-[10px] text-slate-100 shadow-lg"
+                  style={{ left: `${(roiHover.x / 320) * 100}%` }}
+                >
+                  {fmtTime(roiHover.hour)} · {fmtSigned(roiHover.value)} GP
+                </div>
               )}
-            </svg>
+            </div>
           </div>
         </div>
 
         {/* Unlock Dependency Checklist */}
         <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
           <h3 className="text-sm font-bold text-white">Melvor Idle 2 Unlock Checklist</h3>
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            Requirements and progress come from the game tables and this save. Unknown means the save or game data cannot verify it.
+          </p>
           <div className="space-y-2">
-            {unlocks.map((u) => (
-              <div
-                key={u.name}
-                className="flex items-center justify-between p-2.5 rounded-xl bg-[#0b0f17] border border-slate-800/80 text-xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  {u.ok ? (
-                    <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-                  ) : (
-                    <Lock size={16} className="text-slate-500 shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-semibold text-slate-200">{u.name}</div>
-                    <div className="text-[11px] text-slate-400">{u.req}</div>
+            {unlocks.length === 0 && (
+              <p className="rounded-xl border border-slate-800/80 bg-[#0b0f17] p-3 text-xs text-slate-400">
+                Sync a save with the game tables loaded to read unlock requirements.
+              </p>
+            )}
+            {unlocks.map((u) => {
+              const status = u.state || (u.ok ? 'unlocked' : 'locked');
+              const StatusIcon = status === 'unlocked' ? CheckCircle2 : status === 'unknown' ? HelpCircle : Lock;
+              const statusLabel = status === 'unlocked' ? 'Unlocked' : status === 'unknown' ? 'Unknown' : 'Locked';
+              return (
+                <div
+                  key={u.id || u.name}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#0b0f17] border border-slate-800/80 text-xs"
+                >
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <StatusIcon
+                      size={16}
+                      className={`mt-0.5 shrink-0 ${
+                        status === 'unlocked' ? 'text-emerald-400' : status === 'unknown' ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-200">{u.name}</div>
+                      <div className="space-y-0.5 text-[11px]">
+                        {(u.requirements?.length ? u.requirements : [{ label: u.req, state: status }]).map((requirement, index) => (
+                          <div
+                            key={`${requirement.label}-${index}`}
+                            className={requirement.state === 'unlocked'
+                              ? 'text-emerald-300/80'
+                              : requirement.state === 'unknown'
+                                ? 'text-slate-500'
+                                : 'text-slate-400'}
+                          >
+                            {requirement.label}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
+                  <span className={`shrink-0 font-semibold ${
+                    status === 'unlocked'
+                      ? 'text-emerald-400'
+                      : status === 'unknown'
+                        ? 'text-slate-400'
+                        : 'text-amber-400'
+                  }`}>
+                    {statusLabel}
+                  </span>
                 </div>
-                <span className={`font-semibold ${u.ok ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {u.ok ? 'Unlocked' : 'Locked'}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

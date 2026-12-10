@@ -15,6 +15,7 @@ const fmtSigned = (n, decimals = 1) => `${n > 0 ? '+' : ''}${fmtNum(n, decimals)
 const fmtExact = (n) => Math.round(Number(n) || 0).toLocaleString();
 
 const fmtTime = (hours) => {
+  if (hours === Infinity) return 'Never';
   if (!Number.isFinite(hours) || hours <= 0) return '0m';
   const totalSec = Math.round(hours * 3600);
   const d = Math.floor(totalSec / 86400);
