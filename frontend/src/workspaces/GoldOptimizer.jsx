@@ -353,13 +353,13 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
         name: item.name,
         qty,
         protectedItem,
-        keepReason: item.keepReason,
+        keepReason: state.keepReasons?.[itemId] || '',
         rawValue,
         bestProc,
       });
     });
     return rows.sort((a, b) => Number(a.protectedItem) - Number(b.protectedItem) || b.rawValue - a.rawValue);
-  }, [state.bank, state.keepList, availabilitySkills, allActions, items]);
+  }, [state.bank, state.keepList, state.keepReasons, availabilitySkills, allActions, items]);
 
   const liquidationPlan = useMemo(() => liquidationRows.reduce(
     (acc, row) => {
@@ -779,6 +779,11 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
                         <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">
                           <Lock size={10} /> Protected
                         </span>
+                      )}
+                      {row.protectedItem && row.keepReason && (
+                        <div className="mt-1 max-w-xs text-[10px] font-normal text-sky-200/80">
+                          Keep reason: {row.keepReason}
+                        </div>
                       )}
                     </td>
                     <td className="py-2.5 pr-3 text-right text-amber-300">{fmtNum(row.rawValue)}</td>

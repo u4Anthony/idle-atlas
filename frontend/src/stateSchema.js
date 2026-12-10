@@ -5,6 +5,7 @@ export const EMPTY_STATE = {
   skills: {},
   bank: {},
   keepList: {},
+  keepReasons: {},
   keepListVersion: 1,
   customActions: [],
 };
@@ -101,6 +102,20 @@ function normalizeKeepList(value, strict) {
   return { ok: true, value: keepList };
 }
 
+function normalizeKeepReasons(value, strict) {
+  if (!isRecord(value)) return invalid(strict, 'keepReasons must be an object of text notes.');
+  const reasons = {};
+  for (const [key, reason] of Object.entries(value)) {
+    if (!isSafeKey(key)) continue;
+    if (typeof reason !== 'string' || reason.length > 200) {
+      if (strict) return { ok: false, error: `keepReasons.${key} must be a string of at most 200 characters.` };
+      continue;
+    }
+    if (reason.trim()) reasons[key] = reason;
+  }
+  return { ok: true, value: reasons };
+}
+
 function normalizeKeepListVersion(value, strict) {
   if (!isFiniteNumber(value) || value < 0) {
     return invalid(strict, 'keepListVersion must be a non-negative finite number.');
@@ -164,6 +179,7 @@ const NORMALIZERS = {
   skills: normalizeSkills,
   bank: normalizeBank,
   keepList: normalizeKeepList,
+  keepReasons: normalizeKeepReasons,
   keepListVersion: normalizeKeepListVersion,
   customActions: normalizeCustomActions,
 };
