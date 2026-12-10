@@ -1,8 +1,12 @@
+import { useId } from 'react';
+
 function NumField({ label, value, onChange, step = 1 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-[11px] text-slate-400 mb-1">{label}</label>
+      <label htmlFor={id} className="block text-[11px] text-slate-400 mb-1">{label}</label>
       <input
+        id={id}
         type="number"
         step={step}
         value={value}

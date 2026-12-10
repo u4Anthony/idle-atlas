@@ -60,10 +60,11 @@ function AfkPlannerWorkspace({ liveSync }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#131a26] border border-slate-800 rounded-2xl p-4">
         <div className="space-y-2">
           <div className="flex justify-between text-xs">
-            <span className="text-slate-400 uppercase tracking-wider">AFK Window</span>
+            <label htmlFor="afk-window-hours" className="text-slate-400 uppercase tracking-wider">AFK Window</label>
             <span className="font-bold text-amber-300">{hours} Hours</span>
           </div>
           <input
+            id="afk-window-hours"
             type="range"
             min={1}
             max={24}
@@ -75,6 +76,8 @@ function AfkPlannerWorkspace({ liveSync }) {
             {[2, 8, 12, 24].map((h) => (
               <button
                 key={h}
+                type="button"
+                aria-pressed={hours === h}
                 onClick={() => setHours(h)}
                 className={`px-2.5 py-1 rounded-lg text-xs border ${
                   hours === h
@@ -89,8 +92,9 @@ function AfkPlannerWorkspace({ liveSync }) {
         </div>
 
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Activity</label>
+          <label htmlFor="afk-activity" className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Activity</label>
           <select
+            id="afk-activity"
             value={selectedActionId}
             onChange={(e) => setSelectedActionId(e.target.value)}
             className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"

@@ -18,6 +18,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
+import { useModalFocus } from './hooks/useModalFocus';
 import { clampLevel, levelToXp, resolveXpTable, xpToLevel } from './xpTable';
 import { fmtNum } from './format';
 import { SKILL_LOOKUP } from './data/defaults';
@@ -90,6 +91,8 @@ export default function App() {
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [jsonInput, setJsonInput] = useState('');
   const [liveSyncEnabled, setLiveSyncEnabled] = useState(true);
+  const closeJsonModal = useCallback(() => setShowJsonModal(false), []);
+  const jsonDialogRef = useModalFocus(showJsonModal, closeJsonModal);
 
   const [liveCatalog, setLiveCatalog] = useState({
     character: '',
@@ -306,6 +309,8 @@ export default function App() {
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="lg:hidden p-2 rounded-lg bg-slate-800/80 text-slate-300 hover:text-white"
               aria-label="Toggle navigation"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="primary-navigation"
             >
               {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
@@ -342,6 +347,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLiveSyncEnabled((prev) => !prev)}
+                aria-pressed={!liveSyncEnabled}
                 className="flex items-center gap-1.5 text-slate-200 hover:text-white transition"
               >
                 <span
@@ -370,6 +376,7 @@ export default function App() {
                 <select
                   value={liveSync.selectedSaveId}
                   onChange={(e) => liveSync.setSelectedSaveId(e.target.value)}
+                  aria-label="Select save file"
                   className="bg-[#131a26] text-slate-200 rounded px-1.5 py-0.5 border border-slate-700 focus:outline-none focus:border-amber-500 max-w-[160px] truncate"
                 >
                   {liveSync.saves.map((s) => (
@@ -386,6 +393,7 @@ export default function App() {
                   onClick={liveSync.syncNow}
                   className="text-amber-400 hover:text-amber-300 flex items-center gap-1"
                   title="Force refresh save file now"
+                  aria-label="Force refresh save file now"
                 >
                   <RefreshCw size={12} />
                 </button>
@@ -415,6 +423,8 @@ export default function App() {
 
             <button
               onClick={handleExportJson}
+              aria-label="Save / Load JSON"
+              aria-haspopup="dialog"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition"
             >
               <Download size={14} />
@@ -428,6 +438,7 @@ export default function App() {
       <div className="flex-1 max-w-7xl w-full mx-auto flex flex-col lg:flex-row">
         {/* Sidebar Navigation */}
         <aside
+          id="primary-navigation"
           className={`${
             mobileMenuOpen ? 'block' : 'hidden'
           } lg:block w-full lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800/80 bg-[#0e141f] p-3`}
@@ -451,15 +462,15 @@ export default function App() {
                   }}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left ${
                     locked
-                      ? 'text-slate-500 border border-transparent cursor-not-allowed'
+                      ? 'text-slate-400 border border-transparent cursor-not-allowed'
                       : active
                       ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent'
                   }`}
                 >
-                  <Icon size={17} className={locked ? 'text-slate-600' : active ? 'text-amber-400' : 'text-slate-500'} />
+                  <Icon size={17} className={locked ? 'text-slate-400' : active ? 'text-amber-400' : 'text-slate-400'} />
                   <span className="flex-1">{item.label}</span>
-                  {locked && <Lock size={13} className="text-slate-500" aria-hidden="true" />}
+                  {locked && <Lock size={13} className="text-slate-400" aria-hidden="true" />}
                 </button>
               );
             })}
@@ -494,7 +505,7 @@ export default function App() {
                   {Object.values(state.bank).filter((q) => q > 0).length}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 pt-1 leading-relaxed">
+              <p className="text-[10px] text-slate-400 pt-1 leading-relaxed">
                 Reading Astrology nodes, Shop gear, Toolbelts & Mastery from the selected save.
               </p>
             </div>
@@ -565,20 +576,34 @@ export default function App() {
       {/* Save / Load JSON Modal */}
       {showJsonModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#131a26] border border-slate-700 rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl">
+          <div
+            ref={jsonDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="json-modal-title"
+            aria-describedby="json-modal-description"
+            className="bg-[#131a26] border border-slate-700 rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl"
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Database size={18} className="text-amber-400" />
+              <h3 id="json-modal-title" className="text-base font-bold text-white flex items-center gap-2">
+                <Database size={18} className="text-amber-400" aria-hidden="true" />
                 Save / Load Optimizer State (JSON)
               </h3>
-              <button onClick={() => setShowJsonModal(false)} className="text-slate-400 hover:text-white">
-                <X size={18} />
+              <button
+                type="button"
+                onClick={closeJsonModal}
+                aria-label="Close Save / Load JSON dialog"
+                className="text-slate-400 hover:text-white"
+              >
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <p className="text-xs text-slate-400">
+            <p id="json-modal-description" className="text-xs text-slate-400">
               Copy this JSON to back up your profile, bank, and custom recipes, or paste a saved JSON below to restore it.
             </p>
+            <label htmlFor="json-state-input" className="sr-only">Optimizer state JSON</label>
             <textarea
+              id="json-state-input"
               value={jsonInput}
               onChange={(e) => setJsonInput(e.target.value)}
               rows={12}
@@ -586,16 +611,18 @@ export default function App() {
             />
             <div className="flex justify-end gap-2">
               <button
+                type="button"
                 onClick={copyJsonToClipboard}
                 className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5"
               >
-                <Copy size={14} /> Copy
+                <Copy size={14} aria-hidden="true" /> Copy
               </button>
               <button
+                type="button"
                 onClick={handleImportJson}
                 className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 flex items-center gap-1.5"
               >
-                <Upload size={14} /> Import & Apply
+                <Upload size={14} aria-hidden="true" /> Import & Apply
               </button>
             </div>
           </div>

@@ -305,7 +305,7 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
                     <StatusIcon
                       size={16}
                       className={`mt-0.5 shrink-0 ${
-                        status === 'unlocked' ? 'text-emerald-400' : status === 'unknown' ? 'text-slate-400' : 'text-slate-500'
+                        status === 'unlocked' ? 'text-emerald-400' : status === 'unknown' ? 'text-slate-400' : 'text-slate-400'
                       }`}
                     />
                     <div className="min-w-0">
@@ -317,7 +317,7 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
                             className={requirement.state === 'unlocked'
                               ? 'text-emerald-300/80'
                               : requirement.state === 'unknown'
-                                ? 'text-slate-500'
+                                ? 'text-slate-400'
                                 : 'text-slate-400'}
                           >
                             {requirement.label}
@@ -409,22 +409,22 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:col-span-2">
               <div className="rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
-                <div className="text-slate-500">Max HP</div>
+                <div className="text-slate-400">Max HP</div>
                 <div className="font-mono font-semibold text-slate-100">
                   {liveSafety?.available ? fmtExact(maxHp) : `${fmtExact(maxHp)} est.`}
                 </div>
-                <div className="text-[10px] text-slate-500">
+                <div className="text-[10px] text-slate-400">
                   {liveSafety?.available && hpBonus > 0
                     ? `+${fmtExact(hpBonus)} from gear/bonuses`
                     : `Base: ${fmtExact(baseMaxHp)}`}
                 </div>
               </div>
               <div className="rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
-                <div className="text-slate-500">Current damage modifier</div>
+                <div className="text-slate-400">Current damage modifier</div>
                 <div className="font-mono font-semibold text-slate-100">{damageReductionLabel}</div>
               </div>
               <div className="rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
-                <div className="text-slate-500">Auto-eat threshold</div>
+                <div className="text-slate-400">Auto-eat threshold</div>
                 <div className="font-mono font-semibold text-slate-100">
                   {autoEatPct === undefined ? 'Sync save' : `${autoEatPct}% · ${fmtExact(autoEatAtHp)} HP`}
                 </div>
@@ -521,7 +521,7 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
               </ul>
             </div>
           )}
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-slate-400">
             The hit check shows one worst-case hit. Combat simulation samples repeated fights with the selected food and saved combat setup; it does not guarantee future drops, conditional effects, or activity outside the sampled fight model.
           </p>
         </div>
