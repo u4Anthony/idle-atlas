@@ -284,6 +284,32 @@ class ActionSummaryTests(unittest.TestCase):
         self.assertEqual(with_key["ms"], 8000)
         self.assertGreater(without["ms"], with_key["ms"])
 
+    def test_combat_xp_stays_split_by_skill_for_rates_and_summaries(self):
+        class FakeCalc:
+            items = {}
+
+            def compute(self, action):
+                return dict(ms=3000, xp=15, xp_split={"Attack": 10, "Hitpoints": 5},
+                            inputs={}, outputs={}, currency={}, detail="")
+
+            def bonuses_for(self, action):
+                return []
+
+        class FakeReqs:
+            def action(self, action):
+                return True, [], []
+
+        action = dict(key="Combat/Test", skill="Attack", name="Test", type="Combat", category=None, level_req=1)
+        rates, _, _ = calculator.action_rates([action], {}, None, FakeReqs(), FakeCalc())
+        self.assertEqual(rates[action["key"]]["xp_split"], {"Attack": 10, "Hitpoints": 5})
+
+        s = summary(action["key"], rates)
+        self.assertEqual(s["xp_per_skill"], {"Attack": 10, "Hitpoints": 5})
+        self.assertEqual(s["xp_per_action"], 10)
+        self.assertEqual(s["xp_total_per_action"], 15)
+        self.assertAlmostEqual(s["pure_xp_hr"], 12_000)
+        self.assertAlmostEqual(s["self_xp_hr"], 12_000)
+
 
 class CustomRateTests(unittest.TestCase):
     def test_skill_wide_bonuses_apply_and_contextual_ones_do_not(self):
