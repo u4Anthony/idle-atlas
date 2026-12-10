@@ -155,6 +155,7 @@ class ProfileWarningsTests(unittest.TestCase):
                 mock.patch("melvor2sim.calculator.objects", return_value={}):
             profile = adapter.cmd_profile(world)
         self.assertEqual(profile["warnings"], ["save version 0.0 not supported"])
+        self.assertIsInstance(profile["unlocks"], list)
 
 
 class GoldPlanTests(unittest.TestCase):

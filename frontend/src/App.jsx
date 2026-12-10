@@ -98,6 +98,7 @@ export default function App() {
     bonusesBySkill: {},
     masteryRanks: {},
     safety: null,
+    unlocks: [],
     warnings: [],
     xpTable: [],
     plannerMaxLevel: null,
@@ -122,7 +123,7 @@ export default function App() {
   const handleLiveProfile = useCallback((incoming) => {
     if (!incoming) return;
 
-    if (incoming.items || incoming.actions || incoming.bonusesBySkill) {
+    if (incoming.items || incoming.actions || incoming.bonusesBySkill || incoming.unlocks) {
       setLiveCatalog((prev) => {
         const xpTable = resolveXpTable(incoming.xpTable, prev.xpTable);
         return {
@@ -132,6 +133,7 @@ export default function App() {
           bonusesBySkill: incoming.bonusesBySkill || prev.bonusesBySkill,
           masteryRanks: incoming.masteryRanks || prev.masteryRanks,
           safety: incoming.safety || prev.safety,
+          unlocks: Array.isArray(incoming.unlocks) ? incoming.unlocks : prev.unlocks,
           warnings: incoming.warnings || [],
           xpTable,
           plannerMaxLevel: incoming.plannerMaxLevel || prev.plannerMaxLevel,

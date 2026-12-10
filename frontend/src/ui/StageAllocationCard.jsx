@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 
 function StageAllocationCard({ title, stages, totalHours, note, warning, future = false }) {
+  const [activeStage, setActiveStage] = useState(null);
   if (!stages?.length) return null;
   const colors = ['bg-sky-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-purple-500', 'bg-rose-500'];
   const hasRepeatedAction = stages.some((stage, index) =>
@@ -36,15 +38,43 @@ function StageAllocationCard({ title, stages, totalHours, note, warning, future 
           Route stops at level {stages.at(-1)?.toLvl ?? 'current'}: {warning}
         </p>
       )}
-      <div className="w-full h-3 rounded-full overflow-hidden bg-[#0b0f17] flex" aria-hidden="true">
-        {stages.map((stage, index) => (
-          <div
-            key={`${stage.fromLvl}-${stage.toLvl}-${index}`}
-            style={{ width: `${totalHours > 0 ? (stage.hours / totalHours) * 100 : 0}%` }}
-            className={`${colors[index % colors.length]} h-full`}
-            title={`${stage.actionName}: ${fmtTime(stage.hours)}`}
-          />
-        ))}
+      <div className="relative pt-7">
+        <div className="absolute left-0 top-0 text-[10px] text-slate-400" role="status" aria-live="polite">
+          {activeStage != null && stages[activeStage] ? (
+            <>
+              <strong className="text-slate-200">{stages[activeStage].actionName}</strong>
+              {' '}· Lv {stages[activeStage].fromLvl} → {stages[activeStage].toLvl}
+              {' '}· {fmtTime(stages[activeStage].hours)}
+              {' '}({(totalHours > 0 ? (stages[activeStage].hours / totalHours) * 100 : 100 / stages.length).toFixed(1)}%)
+              {' '}· {fmtNum(stages[activeStage].xpHr)} XP/hr
+            </>
+          ) : (
+            <span className="text-slate-500">Hover or focus a stage for its time and rate.</span>
+          )}
+        </div>
+        <div
+          className="w-full h-4 rounded-full overflow-hidden bg-[#0b0f17] flex"
+          aria-label="Stage time allocation"
+          onMouseLeave={() => setActiveStage(null)}
+        >
+          {stages.map((stage, index) => {
+            const pct = totalHours > 0 ? (stage.hours / totalHours) * 100 : 100 / stages.length;
+            return (
+              <button
+                key={`${stage.fromLvl}-${stage.toLvl}-${index}`}
+                type="button"
+                style={{ width: `${pct}%` }}
+                className={`${colors[index % colors.length]} h-full transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                  activeStage != null && activeStage !== index ? 'opacity-45' : 'opacity-100'
+                }`}
+                aria-label={`${stage.actionName}: ${fmtTime(stage.hours)}, ${fmtNum(stage.xpHr)} XP per hour`}
+                onMouseEnter={() => setActiveStage(index)}
+                onFocus={() => setActiveStage(index)}
+                onBlur={() => setActiveStage(null)}
+              />
+            );
+          })}
+        </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-xs text-left">

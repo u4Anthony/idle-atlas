@@ -131,15 +131,16 @@ class Requirements:
             return q is not None and q["status"] == QUEST_DONE, f"finish quest {short(data['Quest'])}"
         return None, kind  # statistics (and quests in an old player_state.json): not decoded from the save
 
-    STAT_KEYS = ("Item", "Course", "Event", "Enemy", "Species", "Animal", "Constellation")
+    STAT_KEYS = ("Item", "Course", "Event", "Enemy", "Species", "Animal", "Constellation", "Master")
 
     def _statistic(self, kind, data):
         """'have done X at least N times' requirements, read from the save's statistics."""
-        if "object_statistics" not in self.state:
-            return None, kind           # player_state.json from an older read_save.py
         stat = data.get("Statistic")
         key = next((data[k] for k in self.STAT_KEYS if data.get(k)), None)
         need = data.get("Value", 1)
+        if "object_statistics" not in self.state:
+            label = f"{short(stat)}{' ' + short(key) if key else ''} (save data unavailable)"
+            return None, label
         table = (self.state.get("item_statistics") or {}).get(stat)
         if table is None:
             table = (self.state.get("object_statistics") or {}).get(stat) or {}
