@@ -213,7 +213,7 @@ export default function App() {
     });
   }, []);
 
-  const { updateSkillLevel, resetSkillLevel } = useSkillOverrides(
+  const { updateSkillLevel, resetSkillLevel, resetEphemeralSkill, resetEphemeralSkills } = useSkillOverrides(
     setState,
     liveCatalog.xpTable,
     liveCatalog.saveSkills
@@ -472,6 +472,7 @@ export default function App() {
                   aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     if (locked) return;
+                    if (item.id !== activeTab) resetEphemeralSkills();
                     setActiveTab(item.id);
                     setMobileMenuOpen(false);
                   }}
@@ -541,6 +542,8 @@ export default function App() {
                   liveSync={liveSync}
                   liveSyncEnabled={liveSyncEnabled}
                   onUpdateSkillLevel={updateSkillLevel}
+                  onResetSkillLevel={resetSkillLevel}
+                  onResetEphemeralSkill={resetEphemeralSkill}
                 />
               )}
               {activeTab === 'gold' && (

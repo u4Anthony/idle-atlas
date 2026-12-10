@@ -76,15 +76,18 @@ function normalizeSkills(value, strict) {
 }
 
 function normalizeSkillOverrides(value, strict) {
-  if (!isRecord(value)) return invalid(strict, 'skillOverrides must be an object of true/false flags.');
+  if (!isRecord(value)) return invalid(strict, 'skillOverrides must be an object of override sources.');
   const overrides = {};
-  for (const [key, overridden] of Object.entries(value)) {
+  for (const [key, source] of Object.entries(value)) {
     if (!isSafeKey(key)) continue;
-    if (typeof overridden !== 'boolean') {
-      if (strict) return { ok: false, error: `skillOverrides.${key} must be true or false.` };
+    // Older exports stored `true`; those edits were sticky, so treat them as Profile & Bank edits.
+    if (source === false) continue;
+    const normalized = source === true ? 'profile' : source;
+    if (normalized !== 'profile' && normalized !== 'leveling') {
+      if (strict) return { ok: false, error: `skillOverrides.${key} must be "profile" or "leveling".` };
       continue;
     }
-    if (overridden) overrides[key] = true;
+    overrides[key] = normalized;
   }
   return { ok: true, value: overrides };
 }

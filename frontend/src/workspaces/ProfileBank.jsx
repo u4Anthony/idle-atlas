@@ -179,28 +179,16 @@ function ProfileBankWorkspace({
                 const overridden = Boolean(state.skillOverrides?.[s.id]);
                 const saveLevel = saveSkills?.[s.id]?.level;
                 return (
-                  <div key={s.id} className="flex items-center justify-between gap-2 bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2">
-                    <div className="min-w-0">
+                  <div
+                    key={s.id}
+                    className={`rounded-xl border px-3 py-2 ${
+                      overridden
+                        ? 'border-amber-500/40 bg-amber-500/5'
+                        : 'border-slate-800 bg-[#0b0f17]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
                       <span className={`text-xs font-medium ${s.color}`}>{s.id}</span>
-                      {overridden && (
-                        <span className="ml-1.5 text-[9px] uppercase tracking-wide text-amber-300">Edited</span>
-                      )}
-                      {overridden && saveLevel !== undefined && (
-                        <div className="text-[9px] text-slate-400">Save: {saveLevel}</div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {overridden && (
-                        <button
-                          type="button"
-                          onClick={() => onResetSkillLevel(s.id)}
-                          aria-label={`Reset ${s.id} to save level${saveLevel !== undefined ? ` ${saveLevel}` : ''}`}
-                          title={`Reset ${s.id} to save level${saveLevel !== undefined ? ` ${saveLevel}` : ''}`}
-                          className="rounded border border-slate-700 p-1 text-slate-400 hover:border-amber-500/50 hover:text-amber-300"
-                        >
-                          <RotateCcw size={11} aria-hidden="true" />
-                        </button>
-                      )}
                       <input
                         type="number"
                         min={1}
@@ -208,9 +196,27 @@ function ProfileBankWorkspace({
                         aria-label={`${s.id} level`}
                         value={state.skills[s.id]?.level || 1}
                         onChange={(e) => onUpdateSkillLevel(s.id, e.target.value)}
-                        className="w-14 bg-[#131a26] border border-slate-700 rounded-lg px-2 py-1 text-xs text-right text-white font-bold"
+                        className={`w-14 rounded-lg border px-2 py-1 text-right text-xs font-bold text-white ${
+                          overridden ? 'border-amber-500/50 bg-amber-500/10' : 'border-slate-700 bg-[#131a26]'
+                        }`}
                       />
                     </div>
+                    {overridden && (
+                      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-amber-500/20 pt-1.5">
+                        <span className="text-[10px] font-medium text-amber-200">
+                          Edited{saveLevel !== undefined ? ` · Save Lv ${saveLevel}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onResetSkillLevel(s.id)}
+                          aria-label={`Reset ${s.id} to save level${saveLevel !== undefined ? ` ${saveLevel}` : ''}`}
+                          className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                        >
+                          <RotateCcw size={10} aria-hidden="true" />
+                          Reset
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}

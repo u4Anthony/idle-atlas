@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Layers, Zap, Package, Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Layers, Zap, Package, Loader2, RefreshCw, AlertTriangle, RotateCcw } from 'lucide-react';
 import { maxLevel } from '../xpTable';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 import PetKpi from '../ui/PetKpi.jsx';
@@ -19,6 +19,8 @@ function SkillLevelingWorkspace({
   liveSync,
   liveSyncEnabled,
   onUpdateSkillLevel,
+  onResetSkillLevel,
+  onResetEphemeralSkill,
 }) {
   const [selectedSkill, setSelectedSkill] = useState('Woodcutting');
   const [targetLevel, setTargetLevel] = useState(80);
@@ -35,11 +37,16 @@ function SkillLevelingWorkspace({
   // overrides, and a plan uses those overrides; non-edited skills still follow the live save.
   const saveSkills = liveCatalog?.saveSkills;
   const levelOf = (id) => state.skills[id]?.level || saveSkills?.[id]?.level || 1;
+  const selectSkill = (skillId) => {
+    if (skillId !== selectedSkill) onResetEphemeralSkill(selectedSkill);
+    setSelectedSkill(skillId);
+  };
   const currentSkill = useMemo(
     () => state.skills[selectedSkill] || saveSkills?.[selectedSkill] || { level: 1, xp: 0 },
     [state.skills, saveSkills, selectedSkill]
   );
   const saveLevel = saveSkills?.[selectedSkill]?.level;
+  const overrideSource = state.skillOverrides?.[selectedSkill];
   const minTarget = Math.min(currentSkill.level + 1, plannerMax);
   const planLevels = useMemo(() => Object.fromEntries(
     Object.keys(state.skillOverrides || {})
@@ -184,7 +191,7 @@ function SkillLevelingWorkspace({
           <select
             id="skill-leveling-target-skill"
             value={selectedSkill}
-            onChange={(e) => setSelectedSkill(e.target.value)}
+            onChange={(e) => selectSkill(e.target.value)}
             className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
           >
             {SKILLS.map((s) => (
@@ -197,22 +204,46 @@ function SkillLevelingWorkspace({
 
         <div>
           <label htmlFor="skill-leveling-current-level" className="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Current Level</label>
-          <input
-            id="skill-leveling-current-level"
-            type="number"
-            min={1}
-            max={plannerMax}
-            value={currentSkill.level}
-            onChange={(e) => onUpdateSkillLevel(selectedSkill, e.target.value)}
-            aria-describedby="skill-leveling-current-xp"
-            className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
-          />
+          <div className="flex items-center gap-2">
+            <input
+              id="skill-leveling-current-level"
+              type="number"
+              min={1}
+              max={plannerMax}
+              value={currentSkill.level}
+              onChange={(e) => onUpdateSkillLevel(selectedSkill, e.target.value, 'leveling')}
+              aria-describedby="skill-leveling-current-xp skill-leveling-override-note"
+              className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm text-white focus:outline-none ${
+                overrideSource
+                  ? 'border-amber-500/50 bg-amber-500/10 focus:border-amber-400'
+                  : 'border-slate-700 bg-[#0b0f17] focus:border-amber-500'
+              }`}
+            />
+            {overrideSource && (
+              <button
+                type="button"
+                onClick={() => onResetSkillLevel(selectedSkill)}
+                aria-label={`Reset ${selectedSkill} to save level${saveLevel !== undefined ? ` ${saveLevel}` : ''}`}
+                className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20"
+              >
+                <RotateCcw size={12} aria-hidden="true" />
+                Reset
+              </button>
+            )}
+          </div>
           <div id="skill-leveling-current-xp" className="text-[11px] text-slate-400 mt-1">
             {fmtExact(currentSkill.xp)} XP
             {saveLevel !== undefined && saveLevel !== currentSkill.level
               ? ` · Save level ${saveLevel}; this what-if level is used for plans.`
               : ''}
           </div>
+          {overrideSource && (
+            <div id="skill-leveling-override-note" className="mt-1 text-[10px] text-amber-200">
+              {overrideSource === 'leveling'
+                ? 'Edited here · resets when you change skill or tab.'
+                : 'Edited in Profile & Bank · stays until you reset it.'}
+            </div>
+          )}
         </div>
 
         <div className="md:col-span-2">
