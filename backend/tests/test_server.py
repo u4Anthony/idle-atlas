@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from backend import adapter, saves
 from backend.saves import SaveMeta
-from backend.server import Engine, create_app
+from backend.server import PROFILE_CACHE_SIZE, Engine, Events, create_app
 
 ISO_MS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
 
@@ -115,6 +115,12 @@ class EventsTests(unittest.TestCase):
                 "\n",
             ])
 
+    def test_broadcast_without_clients_does_not_serialize_the_payload(self):
+        events = Events()
+        with mock.patch.object(Events, "frame", side_effect=AssertionError("serialized without clients")) as frame:
+            events.broadcast("save-updated", {"id": "1/save_a.sav"})
+        frame.assert_not_called()
+
 
 class WatchTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_save_added_after_the_first_scan_is_one_change(self):
@@ -171,6 +177,39 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
 def fake_save(path: Path, mtime_ms: float) -> SaveMeta:
     return SaveMeta(id=f"1/{path.name}", steamId="1", fileName=path.name, fullPath=str(path), size=1,
                     mtimeMs=mtime_ms, updatedAt="2023-11-14T22:13:20.000Z")
+
+
+class WatcherBroadcastTests(unittest.TestCase):
+    def test_save_change_is_a_lightweight_event_and_does_not_build_a_profile(self):
+        captured = {}
+        instances = []
+        original_init = Events.__init__
+
+        def capture_init(events_self):
+            original_init(events_self)
+            instances.append(events_self)
+
+        async def fake_watch(root, on_change, on_delete):
+            captured["on_change"] = on_change
+            await asyncio.Event().wait()
+
+        async def emit_change():
+            await captured["on_change"](fake_save(Path("save_a.sav"), 1.0))
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(Events, "__init__", capture_init), \
+                mock.patch.object(saves, "watch", fake_watch), \
+                mock.patch.object(Engine, "profile") as profile:
+            with TestClient(create_app(Path(tmp), dist=None)):
+                queue = asyncio.Queue()
+                instances[0].clients.add(queue)
+                asyncio.run(emit_change())
+                message = queue.get_nowait()
+            profile.assert_not_called()
+
+        self.assertIn("event: save-updated\n", message)
+        self.assertIn('"id":"1/save_a.sav"', message)
+        self.assertNotIn("actions", message)
 
 
 class EngineTests(unittest.TestCase):
@@ -272,12 +311,11 @@ class EngineConcurrencyTests(unittest.TestCase):
                 thread.join(2)
         self.assertTrue(all(not thread.is_alive() for thread in threads))
         self.assertEqual(max_active, 1)
-        cache_key = next(iter(engine.profile_cache))
-        self.assertEqual(set(engine.afk_inputs), {cache_key})
-        profile = engine.profile_cache[cache_key]
-        private = engine.afk_inputs[cache_key]
-        self.assertEqual(private[adapter.UNIT_SECONDS]["owner"], profile["owner"])
-        self.assertEqual(private[adapter.SKILL_PETS]["owner"], profile["owner"])
+        self.assertEqual(set(engine.afk_inputs), set(engine.profile_cache))
+        for cache_key, profile in engine.profile_cache.items():
+            private = engine.afk_inputs[cache_key]
+            self.assertEqual(private[adapter.UNIT_SECONDS]["owner"], profile["owner"])
+            self.assertEqual(private[adapter.SKILL_PETS]["owner"], profile["owner"])
 
     def test_afk_snapshots_private_inputs_while_another_profile_loads(self):
         engine = Engine()
@@ -331,7 +369,42 @@ class EngineConcurrencyTests(unittest.TestCase):
         self.assertEqual(profile["owner"], save_a.id)
         self.assertEqual(unit_seconds, {"owner": save_a.id})
         self.assertEqual(skill_pets, {"owner": save_a.id})
-        self.assertEqual(next(iter(engine.profile_cache.values()))["owner"], save_b.id)
+        self.assertEqual(engine.profile_cache[(save_b.id, save_b.mtimeMs)]["owner"], save_b.id)
+
+
+class EngineCacheTests(unittest.TestCase):
+    def test_profile_cache_evicts_the_least_recently_used_entry_with_its_afk_inputs(self):
+        engine = Engine()
+        saves_to_load = [fake_save(Path(f"save_{i}.sav"), float(i)) for i in range(5)]
+
+        def fake_run(engine_self, save, command):
+            return {
+                "owner": save.id,
+                adapter.UNIT_SECONDS: {"owner": save.id},
+                adapter.SKILL_PETS: {"owner": save.id},
+            }
+
+        with mock.patch.object(Engine, "run", fake_run):
+            for save in saves_to_load[:4]:
+                engine.profile(save)
+            engine.profile(saves_to_load[0])  # cache hit: mark as recently used
+            engine.profile(saves_to_load[4])  # evicts save 1, not save 0
+
+        self.assertEqual(len(engine.profile_cache), PROFILE_CACHE_SIZE)
+        self.assertEqual(set(engine.profile_cache), set(engine.afk_inputs))
+        self.assertNotIn((saves_to_load[1].id, saves_to_load[1].mtimeMs), engine.profile_cache)
+        self.assertIn((saves_to_load[0].id, saves_to_load[0].mtimeMs), engine.profile_cache)
+        self.assertIn((saves_to_load[4].id, saves_to_load[4].mtimeMs), engine.profile_cache)
+
+    def test_check_loads_the_save_without_building_a_profile(self):
+        engine = Engine()
+        save = fake_save(Path("save_a.sav"), 1.0)
+        with mock.patch.object(Engine, "_load") as load, \
+                mock.patch.object(adapter, "cmd_profile") as profile:
+            engine.check(save)
+            engine.check(save)
+        load.assert_called_once()
+        profile.assert_not_called()
 
 
 class ErrorTests(unittest.TestCase):
@@ -481,12 +554,22 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(body["save"]["id"], "1/save_a.sav")
         self.assertIn("brotli", body["error"])
 
-    def test_ready_decodes_the_selected_save_once_for_status_and_profile(self):
+    def test_status_checks_saves_without_building_profiles(self):
         self.add_tables()
         self.add_save("save_old.sav", b"x", 1_700_000_000)
         self.add_save("save_new.sav", b"x", 1_700_000_100)
-        decoded = []
-        with mock.patch.object(Engine, "run", lambda engine, save, command: decoded.append(save.id) or {"gp": 1}):
+        checked = []
+        profiled = []
+
+        def fake_check(engine, save):
+            checked.append(save.id)
+
+        def fake_profile(engine, save, force=False):
+            profiled.append(save.id)
+            return {"ok": True, "gp": 1}
+
+        with mock.patch.object(Engine, "check", fake_check), \
+                mock.patch.object(Engine, "profile", fake_profile):
             with TestClient(create_app(self.root, dist=None)) as client:
                 newest = client.get("/api/melvor/status").json()
                 chosen = client.get("/api/melvor/status?id=1/save_old.sav").json()
@@ -496,8 +579,9 @@ class StatusTests(unittest.TestCase):
         self.assertEqual((chosen["state"], chosen["save"]["id"]), ("ready", "1/save_old.sav"))
         self.assertEqual((profile["ok"], profile["gp"]), (True, 1))
         self.assertEqual(unknown["save"]["id"], "1/save_new.sav")  # an unknown id falls back to the newest
-        # /profile after /status is a cache hit; the fallback reloads the newest save into the one-entry cache.
-        self.assertEqual(decoded, ["1/save_new.sav", "1/save_old.sav", "1/save_new.sav"])
+        # Status only loads/checks the save; the full profile is built lazily by /profile.
+        self.assertEqual(checked, ["1/save_new.sav", "1/save_old.sav", "1/save_new.sav"])
+        self.assertEqual(profiled, ["1/save_old.sav"])
 
 
 class FrontendTests(unittest.TestCase):

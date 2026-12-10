@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Annotated, Literal, Union
 
@@ -17,12 +18,13 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
-from starlette.concurrency import run_in_threadpool
 
 from . import adapter, saves
 
 DEFAULT_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 logger = logging.getLogger(__name__)
+
+PROFILE_CACHE_SIZE = 4
 
 
 def _json(payload, status=200) -> Response:
@@ -38,20 +40,46 @@ class Engine:
         self.lock = threading.Lock()  # guards creating the World as well as using it, so not World.lock
         self.world = None
         self.loaded = None  # (fullPath, mtimeMs) of the save the World holds
-        self.profile_cache = {}  # one entry: (id, mtimeMs) -> profile response
-        self.afk_inputs = {}  # the same key -> the profile's private entries /afk needs (adapter.UNIT_SECONDS...)
+        # Small LRUs so switching saves does not force a full profile rebuild each time.
+        self.profile_cache = OrderedDict()  # (id, mtimeMs) -> profile response
+        self.afk_inputs = OrderedDict()  # the same key -> the profile's private /afk entries
         # RLock: afk holds it while calling profile, which acquires it again. It keeps the profile
         # response and its private AFK inputs together as one snapshot.
         self.profile_lock = threading.RLock()
         self.gold_contexts = {}  # future flag -> the rate context cmd_gold_plan reuses between targets
 
+    def _ensure_loaded(self, save):
+        key = (save.fullPath, save.mtimeMs)
+        if self.loaded != key:
+            self.loaded = None
+            self._load(Path(save.fullPath).resolve())
+            self.loaded = key
+
+    def _cache_get(self, key):
+        if key not in self.profile_cache:
+            return None
+        self.profile_cache.move_to_end(key)
+        if key in self.afk_inputs:
+            self.afk_inputs.move_to_end(key)
+        return self.profile_cache[key]
+
+    def _cache_put(self, key, result, private):
+        self.profile_cache[key] = result
+        self.afk_inputs[key] = private
+        self.profile_cache.move_to_end(key)
+        self.afk_inputs.move_to_end(key)
+        while len(self.profile_cache) > PROFILE_CACHE_SIZE:
+            oldest, _ = self.profile_cache.popitem(last=False)
+            self.afk_inputs.pop(oldest, None)
+
+    def check(self, save: saves.SaveMeta):
+        """Load/decode `save` without building its full profile, for readiness checks."""
+        with self.lock:
+            self._ensure_loaded(save)
+
     def run(self, save: saves.SaveMeta, command, *args):
         with self.lock:
-            key = (save.fullPath, save.mtimeMs)
-            if self.loaded != key:
-                self.loaded = None
-                self._load(Path(save.fullPath).resolve())
-                self.loaded = key
+            self._ensure_loaded(save)
             return command(self.world, *args)
 
     def _load(self, path: Path):
@@ -72,12 +100,13 @@ class Engine:
     def profile(self, save: saves.SaveMeta, force=False) -> dict:
         key = (save.id, save.mtimeMs)
         with self.profile_lock:
-            if not force and key in self.profile_cache:
-                return self.profile_cache[key]
+            if not force:
+                cached = self._cache_get(key)
+                if cached is not None:
+                    return cached
             result = {"ok": True, "meta": save.model_dump(), **self.run(save, adapter.cmd_profile)}
             private = {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}
-            self.afk_inputs = {key: private}
-            self.profile_cache = {key: result}
+            self._cache_put(key, result, private)
             return result
 
     def gold_plan(self, save: saves.SaveMeta, requests: list, target_gp: float, stock: dict) -> dict:
@@ -103,6 +132,8 @@ class Events:
         return f"event: {event}\ndata: {json.dumps(payload, default=str, separators=(',', ':'))}\n\n"
 
     def broadcast(self, event: str, payload):
+        if not self.clients:
+            return
         message = self.frame(event, payload)
         for queue in self.clients:
             queue.put_nowait(message)
@@ -252,11 +283,10 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
     events = Events()
 
     async def on_save_change(save):
-        try:
-            events.broadcast("save-updated", await run_in_threadpool(engine.profile, save, True))
-        except Exception as exc:  # reported to the client, as the old watcher did
-            logger.exception("Profile of changed save %s failed", save.id)
-            events.broadcast("save-error", {"id": save.id, "error": str(exc)})
+        if not events.clients:
+            return
+        # Clients re-fetch the profile lazily; don't rebuild it (or send the catalog) from the watcher.
+        events.broadcast("save-updated", {"id": save.id, "mtimeMs": save.mtimeMs})
 
     async def on_save_delete(save):
         events.broadcast("save-deleted", {"id": save.id, "save": save.model_dump()})
@@ -314,7 +344,7 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         # An unknown id (a save deleted since the client listed it) falls back to the newest; `save` says which.
         save = saves.pick(found, q.id) or found[0]
         try:
-            engine.profile(save)  # cached, so the client's next /profile for this save is a cache hit
+            engine.check(save)  # decode/load only; /profile builds the full catalog lazily
         except Exception as exc:
             if is_engine_data_failure(exc):
                 logger.warning("Engine data incomplete while loading save %s: %s", save.id, exc)
