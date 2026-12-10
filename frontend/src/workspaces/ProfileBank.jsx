@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Lock, Unlock, Plus, Search, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { maxLevel } from '../xpTable';
-import { SKILLS } from '../data/defaults';
+import { CATEGORY_ORDER as SKILL_CATEGORY_ORDER } from '../data/defaults';
 import NumField from '../ui/NumField.jsx';
 
 // ============================================================================
@@ -39,6 +39,7 @@ function ProfileBankWorkspace({
   state,
   setState,
   items,
+  skills = [],
   xpTable,
   saveSkills,
   onUpdateSkillLevel,
@@ -57,6 +58,9 @@ function ProfileBankWorkspace({
     interval: 2.5,
     directGp: 50,
   });
+  const customSkill = skills.some((skill) => skill.id === newRecipe.skill)
+    ? newRecipe.skill
+    : skills[0]?.id || newRecipe.skill;
 
   const updateBankQty = (itemId, qty) => {
     setState((prev) => ({
@@ -96,7 +100,7 @@ function ProfileBankWorkspace({
     if (!newRecipe.name.trim()) return;
     const action = {
       id: `custom_${Date.now()}`,
-      skill: newRecipe.skill,
+      skill: customSkill,
       name: newRecipe.name.trim(),
       level: Number(newRecipe.level) || 1,
       xp: Number(newRecipe.xp) || 10,
@@ -128,6 +132,14 @@ function ProfileBankWorkspace({
       { id: 'Other', label: 'Other' },
     ];
   }, [items]);
+
+  const skillCategories = useMemo(() => {
+    const present = new Set(skills.map((skill) => skill.category));
+    return [
+      ...SKILL_CATEGORY_ORDER.filter((category) => present.has(category)),
+      ...[...present].filter((category) => !SKILL_CATEGORY_ORDER.includes(category)).sort(),
+    ];
+  }, [skills]);
 
   const filteredBankItems = useMemo(() => {
     const q = bankSearch.trim().toLowerCase();
@@ -170,12 +182,12 @@ function ProfileBankWorkspace({
 
       {/* 25-Skill Grid */}
       <div className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-4">
-        <h3 className="text-sm font-bold text-white">25 Early Access Skills</h3>
-        {['Gathering', 'Artisan', 'Combat'].map((cat) => (
+        <h3 className="text-sm font-bold text-white">Skills</h3>
+        {skillCategories.map((cat) => (
           <div key={cat} className="space-y-2">
             <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">{cat}</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-              {SKILLS.filter((s) => s.category === cat).map((s) => {
+              {skills.filter((s) => s.category === cat).map((s) => {
                 const overridden = Boolean(state.skillOverrides?.[s.id]);
                 const saveLevel = saveSkills?.[s.id]?.level;
                 return (
@@ -429,12 +441,12 @@ function ProfileBankWorkspace({
             className="col-span-2 bg-[#0b0f17] border border-slate-700 rounded-lg px-3 py-2 text-white"
           />
           <select
-            value={newRecipe.skill}
+            value={customSkill}
             aria-label="Custom action skill"
             onChange={(e) => setNewRecipe({ ...newRecipe, skill: e.target.value })}
             className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
           >
-            {SKILLS.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
+            {skills.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
           </select>
           <input
             type="number"
