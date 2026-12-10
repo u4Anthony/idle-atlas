@@ -1,17 +1,17 @@
 # Skill Leveling planner
 
-Skill Leveling plans a route from a skill's current level to a target level. It shows remaining XP, total time, XP/hr, action count and pet chance, plus a stage table of which action to train at each level band. Every number is the engine's: the Python engine builds the plan (pet chance included) from the loaded save and the tab marks it `Live Save Engine`. The tab computes no estimate of its own: while the plan loads it says `Calculating the engine’s route…`, on an error it shows `Live planner error: …` with `Retry`, a target the planner can't take (at or below the save's level, or past the planner's max level, the profile's `plannerMaxLevel`) is a validation message naming the valid range, without `Retry`, and while sync is paused it keeps the last plan received for the same skill, target and mode under `Last Plan · Sync Paused`, or says `Sync is paused`.
+Skill Leveling plans a route from a skill's current level to a target level. It shows remaining XP, total time, XP/hr, action count and pet chance, plus a stage table of which action to train at each level band. Every number is the engine's: the Python engine builds the plan (pet chance included) from the loaded save and any what-if levels, and the tab marks it `Live Save Engine`. The tab computes no estimate of its own: while the plan loads it says `Calculating the engine’s route…`, on an error it shows `Live planner error: …` with `Retry`, a target the planner can't take (at or below the current level, or past the planner's max level, the profile's `plannerMaxLevel`) is a validation message naming the valid range, without `Retry`, and while sync is paused it can still plan from the last loaded save and any what-if levels.
 
 ## Sub-features
 
 - `level-skill-pick` chooses the skill to plan.
 - `level-target` sets the target by number or with a chip (`50`, `70 (Act 2)`, `80`, `92 (50%)`, `99 (EA Cap)`). The input and chips stop at the planner's max level (99), so there is no `120` chip.
-- `level-current-edit` edits the current level, which writes back to the profile.
+- `level-current-edit` edits the current level as a what-if override and uses it for plans. Profile & Bank edits stay until reset; edits made here reset when changing skill or tab.
 - `level-modes` switches between `Available Now · Use Bank`, `Available Now · Gather/Buy` and `Available Now · No Shop`.
 - `level-stages` shows the stage table `Time Allocation by Stage · Available Now` and, when the engine provides one, `Best Path with Further Unlocks`.
 - `level-live-plan` shows the engine plan with a `Live Save Engine` badge.
 - `level-pet` shows the chance of the skill's pet over the route (the game's Pet table: 1 in its ScaleFactor per XP), or `Owned` when the save already has the pet.
-- `level-plan-states` shows loading, error with `Retry`, an out-of-range target as a validation message, and paused (`Last Plan · Sync Paused` or `Sync is paused`) instead of numbers the engine didn't send.
+- `level-plan-states` shows loading, error with `Retry`, and an out-of-range target as a validation message. A plan loaded while sync is paused is marked `Last Plan · Sync Paused`.
 
 ## How to get to it (user POV)
 
