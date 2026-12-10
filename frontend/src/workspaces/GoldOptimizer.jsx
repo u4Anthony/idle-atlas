@@ -143,8 +143,10 @@ function ResourcePath({ row, plan, useBankItems, loadError }) {
   );
 }
 
-function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan }) {
+function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveSkills }) {
   const [targetGp, setTargetGp] = useState(500000);
+  // Availability comes from the loaded save, not from Profile & Bank's what-if edits.
+  const availabilitySkills = saveSkills && Object.keys(saveSkills).length > 0 ? saveSkills : state.skills;
   // 'total' = current GP counts toward the target | 'earn' = the target is the amount to earn
   const [goalMode, setGoalMode] = useState('total');
   const [onlyUnlocked, setOnlyUnlocked] = useState(true);
@@ -159,7 +161,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan }) {
     return allActions
       .map((action) => {
         if (!action.rates) return null;
-        const meetsLevel = (state.skills[action.skill]?.level || 1) >= action.level;
+        const meetsLevel = (availabilitySkills[action.skill]?.level || 1) >= action.level;
         const availableNow = meetsLevel && (!action.rawId || action.unlocked === true);
         if (onlyUnlocked && !availableNow) return null;
 
@@ -186,7 +188,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan }) {
       })
       .filter((row) => row && (row.activeGpHr > 0 || row.sustainedGpHr > 0))
       .sort((a, b) => b.activeGpHr - a.activeGpHr);
-  }, [allActions, onlyUnlocked, state.skills]);
+  }, [allActions, onlyUnlocked, availabilitySkills]);
 
   const bestLoopGpHr = rankedLoops[0]?.activeGpHr || 0;
   const currentGp = state.gp || 0;
@@ -276,7 +278,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan }) {
       // An action with an input the save has no source for (`missingInput`) can't be run, so it isn't offered.
       const consumers = allActions.filter(
         (a) =>
-          (state.skills[a.skill]?.level || 1) >= a.level &&
+          (availabilitySkills[a.skill]?.level || 1) >= a.level &&
           (!a.rawId || a.unlocked === true) &&
           !a.rates?.missingInput &&
           a.rates?.inputsPerAction?.[itemId] > 0
@@ -314,7 +316,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan }) {
       });
     });
     return rows.sort((a, b) => Number(a.protectedItem) - Number(b.protectedItem) || b.rawValue - a.rawValue);
-  }, [state.bank, state.keepList, state.skills, allActions, items]);
+  }, [state.bank, state.keepList, availabilitySkills, allActions, items]);
 
   const liquidationPlan = useMemo(() => liquidationRows.reduce(
     (acc, row) => {

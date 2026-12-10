@@ -17,6 +17,9 @@ const ROI_EXAMPLES = [
 
 function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
   const [roi, setRoi] = useState(ROI_EXAMPLES[0]);
+  // Availability/safety use the save's levels, not Profile & Bank's what-if edits.
+  const saveSkills = liveCatalog?.saveSkills;
+  const availabilitySkills = saveSkills && Object.keys(saveSkills).length > 0 ? saveSkills : state.skills;
   const totalCapitalCost = roi.gpCost + roi.prepHrs * roi.baseGpHr;
   const breakEvenHours = roi.gainGpHr > 0 ? totalCapitalCost / roi.gainGpHr : Infinity;
   const net24h = roi.gainGpHr * 24 - totalCapitalCost;
@@ -43,7 +46,7 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
   const maxHp = measuredTarget?.playerMaxHp
     || simulatedStats?.maxHp
     || liveSafety?.maxHp
-    || 10 * (state.skills.Hitpoints?.level || 1);
+    || 10 * (availabilitySkills.Hitpoints?.level || 1);
   const baseMaxHp = simulatedStats?.baseMaxHp || liveSafety?.baseMaxHp || maxHp;
   const hpBonus = simulatedStats?.hpBonus ?? (maxHp - baseMaxHp);
   const autoEatPct = measuredTarget?.autoEatThresholdPct ?? simulatedStats?.autoEatThresholdPct ?? liveSafety?.autoEatThresholdPct;
@@ -82,14 +85,14 @@ function RoiCombatWorkspace({ state, liveCatalog, fetchSafety }) {
   const p99 = dropDenom === 1 ? 1 : Math.ceil(Math.log(0.01) / Math.log(1 - p));
 
   const unlocks = [
-    { name: 'Astrology Unlock', req: 'Woodcutting 8', ok: (state.skills.Woodcutting?.level || 1) >= 8 },
-    { name: 'Hunting Unlock', req: 'Crafting 3 (+5 Basic Snares)', ok: (state.skills.Crafting?.level || 1) >= 3 },
-    { name: 'Runecrafting Unlock', req: 'Mining 8 & Crafting 5', ok: (state.skills.Mining?.level || 1) >= 8 && (state.skills.Crafting?.level || 1) >= 5 },
-    { name: 'Agility Unlock', req: 'Cooking 15', ok: (state.skills.Cooking?.level || 1) >= 15 },
-    { name: 'Star Forge', req: 'Astrology 45 & Smithing 45', ok: (state.skills.Astrology?.level || 1) >= 45 && (state.skills.Smithing?.level || 1) >= 45 },
-    { name: 'Act 2 Readiness', req: 'Combat / Gathering ~Lv 70', ok: (state.skills.Hitpoints?.level || 1) >= 70 },
-    { name: 'Infernal Pickaxe', req: 'Smithing 98', ok: (state.skills.Smithing?.level || 1) >= 98 },
-    { name: "Kraken's Domain", req: 'Fishing 99 (+200 Overminds)', ok: (state.skills.Fishing?.level || 1) >= 99 },
+    { name: 'Astrology Unlock', req: 'Woodcutting 8', ok: (availabilitySkills.Woodcutting?.level || 1) >= 8 },
+    { name: 'Hunting Unlock', req: 'Crafting 3 (+5 Basic Snares)', ok: (availabilitySkills.Crafting?.level || 1) >= 3 },
+    { name: 'Runecrafting Unlock', req: 'Mining 8 & Crafting 5', ok: (availabilitySkills.Mining?.level || 1) >= 8 && (availabilitySkills.Crafting?.level || 1) >= 5 },
+    { name: 'Agility Unlock', req: 'Cooking 15', ok: (availabilitySkills.Cooking?.level || 1) >= 15 },
+    { name: 'Star Forge', req: 'Astrology 45 & Smithing 45', ok: (availabilitySkills.Astrology?.level || 1) >= 45 && (availabilitySkills.Smithing?.level || 1) >= 45 },
+    { name: 'Act 2 Readiness', req: 'Combat / Gathering ~Lv 70', ok: (availabilitySkills.Hitpoints?.level || 1) >= 70 },
+    { name: 'Infernal Pickaxe', req: 'Smithing 98', ok: (availabilitySkills.Smithing?.level || 1) >= 98 },
+    { name: "Kraken's Domain", req: 'Fishing 99 (+200 Overminds)', ok: (availabilitySkills.Fishing?.level || 1) >= 99 },
   ];
 
   const chartMaxH = Math.max(24, Math.min(200, Math.ceil((Number.isFinite(breakEvenHours) ? breakEvenHours : 24) * 2)));
