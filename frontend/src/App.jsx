@@ -501,6 +501,7 @@ export default function App() {
                   allActions={allActions}
                   items={activeItems}
                   fetchGoldPlan={liveSync.fetchGoldPlan}
+                  saveSkills={liveCatalog.saveSkills}
                 />
               )}
               {activeTab === 'afk' && (
