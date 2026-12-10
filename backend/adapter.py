@@ -121,7 +121,7 @@ def collect_bank(node, out: dict):
 
 
 def load_items_catalog(world) -> dict:
-    """Build normalized item_id -> { id, rawId, name, sell } from unpacked items.csv."""
+    """Build normalized item_id -> { id, rawId, name, sell, capabilities } from unpacked items.csv."""
     items = {}
     csv_path = TABLES_DIR / "items.csv"
     if csv_path.exists():
@@ -143,6 +143,11 @@ def load_items_catalog(world) -> dict:
                     "rawId": raw_id,
                     "name": name,
                     "sell": sell,
+                    "capabilities": [
+                        capability.strip()
+                        for capability in (row.get("capabilities") or "").split(",")
+                        if capability.strip()
+                    ],
                 }
     return items
 
@@ -1347,6 +1352,7 @@ def cmd_profile(world):
                 "rawId": norm_id,
                 "name": norm_id.replace("_", " ").title(),
                 "sell": 0,
+                "capabilities": [],
             }
 
     return {
