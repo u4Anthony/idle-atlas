@@ -36,6 +36,8 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   // Only the newest refresh may update state or choose a save; abort the request it replaced.
   const requestSeq = useRef(0);
   const abortRef = useRef(null);
+  // Save ids whose deletion event arrived; stale list responses must not re-add them.
+  const deletedIdsRef = useRef(new Set());
 
   const select = useCallback((id) => {
     selectedRef.current = id;
@@ -55,7 +57,7 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
       try {
         const list = await getJson('/api/melvor/saves', { signal: controller.signal });
         if (!isCurrent()) return;
-        setSaves(list.saves || []);
+        setSaves((list.saves || []).filter((save) => !deletedIdsRef.current.has(save.id)));
         const status = await getJson(
           `/api/melvor/status${requestedId ? `?id=${encodeURIComponent(requestedId)}` : ''}`,
           { signal: controller.signal }
@@ -200,18 +202,37 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
   }, []);
 
   // A save that changed, or failed to read, re-checks the status, so the screen follows the save.
+  // A deleted save is removed from the picker immediately; if it was selected, refresh to the newest save.
   useEffect(() => {
     if (!enabled) return;
     const es = new EventSource('/api/melvor/events');
+    const eventSaveId = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        return data.meta?.id || data.id || data.save?.id || '';
+      } catch {
+        return '';
+      }
+    };
     const recheck = (event) => {
-      const data = JSON.parse(event.data);
-      const id = data.meta?.id || data.id;
+      const id = eventSaveId(event);
+      if (id) deletedIdsRef.current.delete(id);
       if (!selectedRef.current || id === selectedRef.current) refresh();
+    };
+    const removed = (event) => {
+      const id = eventSaveId(event);
+      if (!id) return;
+      deletedIdsRef.current.add(id);
+      setSaves((current) => current.filter((save) => save.id !== id));
+      if (selectedRef.current === id) select('');
+      // Always re-check: a fallback refresh may still be loading a save that disappeared too.
+      refresh();
     };
     es.addEventListener('save-updated', recheck);
     es.addEventListener('save-error', recheck);
+    es.addEventListener('save-deleted', removed);
     return () => es.close();
-  }, [enabled, refresh]);
+  }, [enabled, refresh, select]);
 
   return {
     saveStatus,
