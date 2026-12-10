@@ -551,7 +551,7 @@ export default function App() {
           role={toast.type === 'error' ? 'alert' : 'status'}
           aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
           aria-atomic="true"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-xl border text-sm font-medium flex items-center gap-2 ${
+          className={`fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-medium flex items-center gap-2 ${
             toast.type === 'error'
               ? 'bg-rose-950/95 border-rose-500/40 text-rose-200'
               : 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200'
