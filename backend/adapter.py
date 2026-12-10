@@ -513,17 +513,6 @@ def extract_live_actions(world, items_catalog: dict, warnings: list, unit_second
                 passive_supply=future_gold_supply,
             )
 
-    # Also try world.game.view('best_gp') / ('best_xp') if available on sim_server.World
-    game_views = {}
-    if hasattr(world, "game") and hasattr(world.game, "view"):
-        for view_name in ("gp", "best_gp", "xp", "best_xp", "skills"):
-            try:
-                v = world.game.view(view_name, {})
-                if v:
-                    game_views[view_name] = v
-            except Exception:
-                pass
-
     out_actions = []
     for act in raw_actions:
         if not isinstance(act, dict):
