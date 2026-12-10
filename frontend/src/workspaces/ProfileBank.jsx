@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
-import { Lock, Unlock, Plus, Search, ChevronLeft, ChevronRight } from 'lucide-react';
-import { clampLevel, levelToXp, maxLevel } from '../xpTable';
+import { Lock, Unlock, Plus, Search, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { maxLevel } from '../xpTable';
 import { SKILLS } from '../data/defaults';
 import NumField from '../ui/NumField.jsx';
 
@@ -35,7 +35,16 @@ function categoryLabel(capability) {
     || capability.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
 }
 
-function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
+function ProfileBankWorkspace({
+  state,
+  setState,
+  items,
+  xpTable,
+  saveSkills,
+  onUpdateSkillLevel,
+  onResetSkillLevel,
+  showToast,
+}) {
   const [bankSearch, setBankSearch] = useState('');
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -48,14 +57,6 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
     interval: 2.5,
     directGp: 50,
   });
-
-  const updateSkillLevel = (skillId, lvl) => {
-    const clamped = clampLevel(xpTable, lvl);
-    setState((prev) => ({
-      ...prev,
-      skills: { ...prev.skills, [skillId]: { level: clamped, xp: levelToXp(xpTable, clamped) } },
-    }));
-  };
 
   const updateBankQty = (itemId, qty) => {
     setState((prev) => ({
@@ -174,20 +175,45 @@ function ProfileBankWorkspace({ state, setState, items, xpTable, showToast }) {
           <div key={cat} className="space-y-2">
             <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">{cat}</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-              {SKILLS.filter((s) => s.category === cat).map((s) => (
-                <div key={s.id} className="flex items-center justify-between bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2">
-                  <span className={`text-xs font-medium ${s.color}`}>{s.id}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={maxLevel(xpTable)}
-                    aria-label={`${s.id} level`}
-                    value={state.skills[s.id]?.level || 1}
-                    onChange={(e) => updateSkillLevel(s.id, e.target.value)}
-                    className="w-14 bg-[#131a26] border border-slate-700 rounded-lg px-2 py-1 text-xs text-right text-white font-bold"
-                  />
-                </div>
-              ))}
+              {SKILLS.filter((s) => s.category === cat).map((s) => {
+                const overridden = Boolean(state.skillOverrides?.[s.id]);
+                const saveLevel = saveSkills?.[s.id]?.level;
+                return (
+                  <div key={s.id} className="flex items-center justify-between gap-2 bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2">
+                    <div className="min-w-0">
+                      <span className={`text-xs font-medium ${s.color}`}>{s.id}</span>
+                      {overridden && (
+                        <span className="ml-1.5 text-[9px] uppercase tracking-wide text-amber-300">Edited</span>
+                      )}
+                      {overridden && saveLevel !== undefined && (
+                        <div className="text-[9px] text-slate-400">Save: {saveLevel}</div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {overridden && (
+                        <button
+                          type="button"
+                          onClick={() => onResetSkillLevel(s.id)}
+                          aria-label={`Reset ${s.id} to save level${saveLevel !== undefined ? ` ${saveLevel}` : ''}`}
+                          title={`Reset ${s.id} to save level${saveLevel !== undefined ? ` ${saveLevel}` : ''}`}
+                          className="rounded border border-slate-700 p-1 text-slate-400 hover:border-amber-500/50 hover:text-amber-300"
+                        >
+                          <RotateCcw size={11} aria-hidden="true" />
+                        </button>
+                      )}
+                      <input
+                        type="number"
+                        min={1}
+                        max={maxLevel(xpTable)}
+                        aria-label={`${s.id} level`}
+                        value={state.skills[s.id]?.level || 1}
+                        onChange={(e) => onUpdateSkillLevel(s.id, e.target.value)}
+                        className="w-14 bg-[#131a26] border border-slate-700 rounded-lg px-2 py-1 text-xs text-right text-white font-bold"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}

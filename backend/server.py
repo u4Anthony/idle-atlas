@@ -118,6 +118,7 @@ class PlanQuery(BaseModel):
     skill: str = "Woodcutting"
     target: int = 80
     mode: Literal["self_sufficient", "bank_first", "no_shop"] = "self_sufficient"
+    levels: str = ""
 
 
 class SafetyQuery(BaseModel):
@@ -330,7 +331,15 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
     @app.get("/api/melvor/plan")
     def plan(q: PlanQuery = Query()):
         save = find(q.id, "No save file found")
-        return _json(engine.run(save, adapter.cmd_plan, q.skill, q.target, q.mode))
+        levels = None
+        if q.levels:
+            try:
+                levels = json.loads(q.levels)
+            except (TypeError, ValueError):
+                raise HTTPException(400, "levels must be valid JSON") from None
+            if not isinstance(levels, dict):
+                raise HTTPException(400, "levels must be a JSON object")
+        return _json(engine.run(save, adapter.cmd_plan, q.skill, q.target, q.mode, levels))
 
     @app.get("/api/melvor/safety")
     def safety(q: SafetyQuery = Query()):

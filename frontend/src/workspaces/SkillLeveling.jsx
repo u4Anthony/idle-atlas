@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Layers, Zap, Package, Loader2, RefreshCw, PauseCircle, AlertTriangle } from 'lucide-react';
+import { Layers, Zap, Package, Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
 import { maxLevel } from '../xpTable';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 import PetKpi from '../ui/PetKpi.jsx';
@@ -18,6 +18,7 @@ function SkillLevelingWorkspace({
   liveCatalog,
   liveSync,
   liveSyncEnabled,
+  onUpdateSkillLevel,
 }) {
   const [selectedSkill, setSelectedSkill] = useState('Woodcutting');
   const [targetLevel, setTargetLevel] = useState(80);
@@ -30,28 +31,30 @@ function SkillLevelingWorkspace({
   // The highest target the engine's planner accepts (the profile's plannerMaxLevel); the XP table goes further.
   const plannerMax = liveCatalog?.plannerMaxLevel || maxLevel(xpTable);
 
-  // The engine plans from the save's level, so this tab shows it. Profile & Bank's what-if edit only
-  // differs from it in `state.skills`.
+  // The tab shows the player's current (possibly what-if) level. Profile & Bank edits are explicit
+  // overrides, and a plan uses those overrides; non-edited skills still follow the live save.
   const saveSkills = liveCatalog?.saveSkills;
-  const levelOf = (id) => saveSkills?.[id]?.level || state.skills[id]?.level || 1;
+  const levelOf = (id) => state.skills[id]?.level || saveSkills?.[id]?.level || 1;
   const currentSkill = useMemo(
-    () => saveSkills?.[selectedSkill] || state.skills[selectedSkill] || { level: 1, xp: 0 },
-    [saveSkills, state.skills, selectedSkill]
+    () => state.skills[selectedSkill] || saveSkills?.[selectedSkill] || { level: 1, xp: 0 },
+    [state.skills, saveSkills, selectedSkill]
   );
-  const whatIfLevel = state.skills[selectedSkill]?.level || 1;
+  const saveLevel = saveSkills?.[selectedSkill]?.level;
   const minTarget = Math.min(currentSkill.level + 1, plannerMax);
+  const planLevels = useMemo(() => Object.fromEntries(
+    Object.keys(state.skillOverrides || {})
+      .map((skillId) => [skillId, state.skills[skillId]?.level])
+      .filter(([, level]) => Number.isFinite(level))
+  ), [state.skills, state.skillOverrides]);
+  const planLevelsKey = JSON.stringify(planLevels);
   const {
     selectedSaveId,
     lastSyncedAt,
     fetchPlan: fetchLivePlan,
   } = liveSync;
   useEffect(() => {
-    if (!liveSyncEnabled || !fetchLivePlan) {
-      return;
-    }
-    if (targetLevel <= (currentSkill.level || 1)) {
-      return;
-    }
+    if (!fetchLivePlan) return;
+    if (targetLevel <= (currentSkill.level || 1)) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -62,11 +65,12 @@ function SkillLevelingWorkspace({
           skill: selectedSkill,
           target: targetLevel,
           mode,
+          levels: planLevels,
         });
         if (res?.availablePlan && !res.availablePlan.ok) {
           throw new Error(res.availablePlan.error || 'The live planner could not build this route.');
         }
-        if (!cancelled) setLivePlan({ ...res, mode });
+        if (!cancelled) setLivePlan({ ...res, mode, levelsKey: planLevelsKey });
       } catch (err) {
         if (!cancelled) {
           setPlanError({ message: err.message, validRange: err.validRange || null });
@@ -82,7 +86,6 @@ function SkillLevelingWorkspace({
       clearTimeout(timer);
     };
   }, [
-    liveSyncEnabled,
     selectedSaveId,
     lastSyncedAt,
     fetchLivePlan,
@@ -90,6 +93,8 @@ function SkillLevelingWorkspace({
     targetLevel,
     mode,
     currentSkill.level,
+    planLevels,
+    planLevelsKey,
     attempt,
   ]);
 
@@ -101,16 +106,15 @@ function SkillLevelingWorkspace({
     && livePlan.skill === selectedSkill
     && livePlan.targetLevel === targetLevel
     && livePlan.mode === mode
+    && livePlan.levelsKey === planLevelsKey
     && !nothingToPlan
   );
   const hasLivePlan = matchingPlan && liveSyncEnabled && !planError;
-  const showPausedPlan = matchingPlan && !liveSyncEnabled;
+  const showPausedPlan = matchingPlan && !liveSyncEnabled && !planError;
   const planState = nothingToPlan
     ? 'nothing'
     : hasLivePlan || showPausedPlan
     ? 'plan'
-    : !liveSyncEnabled
-    ? 'paused'
     : planError?.validRange
     ? 'range'
     : planError
@@ -196,12 +200,19 @@ function SkillLevelingWorkspace({
           <input
             id="skill-leveling-current-level"
             type="number"
+            min={1}
+            max={plannerMax}
             value={currentSkill.level}
-            readOnly
+            onChange={(e) => onUpdateSkillLevel(selectedSkill, e.target.value)}
             aria-describedby="skill-leveling-current-xp"
-            className="w-full bg-[#0b0f17] border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none"
+            className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
           />
-          <div id="skill-leveling-current-xp" className="text-[11px] text-slate-400 mt-1">{fmtExact(currentSkill.xp)} XP</div>
+          <div id="skill-leveling-current-xp" className="text-[11px] text-slate-400 mt-1">
+            {fmtExact(currentSkill.xp)} XP
+            {saveLevel !== undefined && saveLevel !== currentSkill.level
+              ? ` · Save level ${saveLevel}; this what-if level is used for plans.`
+              : ''}
+          </div>
         </div>
 
         <div className="md:col-span-2">
@@ -240,12 +251,6 @@ function SkillLevelingWorkspace({
             ))}
           </div>
         </div>
-
-        {whatIfLevel !== currentSkill.level && (
-          <p className="md:col-span-4 text-xs text-slate-400">
-            Plans use your save’s level ({currentSkill.level}). What-if levels don’t change engine plans.
-          </p>
-        )}
       </div>
 
       {/* Live Per-Skill Character Modifiers from Save */}
@@ -321,11 +326,6 @@ function SkillLevelingWorkspace({
       {planState === 'loading' && (
         <div role="status" className="p-4 rounded-2xl bg-[#131a26] border border-slate-800 text-xs text-sky-300 flex items-center gap-2">
           <Loader2 size={14} className="animate-spin" /> Calculating the engine’s route to Lv {targetLevel}…
-        </div>
-      )}
-      {planState === 'paused' && (
-        <div role="status" className="p-4 rounded-2xl bg-[#131a26] border border-slate-800 text-xs text-slate-300 flex items-center gap-2">
-          <PauseCircle size={14} className="text-slate-400" /> Sync is paused. Resume Live Sync to plan this skill and target.
         </div>
       )}
       {planState === 'nothing' && (

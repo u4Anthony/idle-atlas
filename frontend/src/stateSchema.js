@@ -6,6 +6,7 @@ export const EMPTY_STATE = {
   bank: {},
   keepList: {},
   keepReasons: {},
+  skillOverrides: {},
   keepListVersion: 1,
   customActions: [],
 };
@@ -72,6 +73,20 @@ function normalizeSkills(value, strict) {
     };
   }
   return { ok: true, value: skills };
+}
+
+function normalizeSkillOverrides(value, strict) {
+  if (!isRecord(value)) return invalid(strict, 'skillOverrides must be an object of true/false flags.');
+  const overrides = {};
+  for (const [key, overridden] of Object.entries(value)) {
+    if (!isSafeKey(key)) continue;
+    if (typeof overridden !== 'boolean') {
+      if (strict) return { ok: false, error: `skillOverrides.${key} must be true or false.` };
+      continue;
+    }
+    if (overridden) overrides[key] = true;
+  }
+  return { ok: true, value: overrides };
 }
 
 function normalizeBank(value, strict) {
@@ -180,6 +195,7 @@ const NORMALIZERS = {
   bank: normalizeBank,
   keepList: normalizeKeepList,
   keepReasons: normalizeKeepReasons,
+  skillOverrides: normalizeSkillOverrides,
   keepListVersion: normalizeKeepListVersion,
   customActions: normalizeCustomActions,
 };
