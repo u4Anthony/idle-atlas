@@ -42,6 +42,20 @@ def profile(actions, bank=None, levels=None):
     }
 
 
+class XpCapTests(unittest.TestCase):
+    def test_app_xp_table_and_afk_end_level_use_the_engine_cap(self):
+        from melvor2sim import planner
+
+        table = adapter.xp_table()
+        self.assertEqual(len(table), planner.MAX_LEVEL + 1)
+        self.assertEqual(adapter.level_for_xp(table, 10**12), planner.MAX_LEVEL)
+
+        grind = action("grind", "Mining", 1, rates(1.0, 1_000_000_000))
+        session = adapter.cmd_afk(profile([grind]), {}, 1, "grind")["session"]
+        self.assertEqual(session["endLevel"], planner.MAX_LEVEL)
+        self.assertEqual(session["levelsGained"], planner.MAX_LEVEL - 10)
+
+
 class AfkSessionTests(unittest.TestCase):
     def test_auto_prefers_the_action_the_bank_can_run_to_the_end(self):
         smelt = action("smelt", "Smithing", 1, rates(2.0, 50, {"copper_ore": 1}, gross=10))

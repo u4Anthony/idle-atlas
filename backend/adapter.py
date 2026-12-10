@@ -14,7 +14,7 @@ import random
 import re
 import sys
 
-from melvor2sim import paths
+from melvor2sim import paths, planner
 
 TABLES_DIR = paths.TABLES
 
@@ -1381,13 +1381,11 @@ def cmd_profile(world):
 # item's fastest active time to obtain one unit (seconds), and each skill's pet (skill_pet).
 UNIT_SECONDS = "_unitSeconds"
 SKILL_PETS = "_skillPets"
-XP_TABLE_LEVELS = 120
+XP_TABLE_LEVELS = planner.MAX_LEVEL
 
 
 def xp_table() -> list:
-    """Total XP to reach each level, index = level (0 unused), from the engine, up to level 120."""
-    from melvor2sim import planner
-
+    """Total XP to reach each level, index = level (0 unused), up to the game/planner cap."""
     return planner.xp_table(XP_TABLE_LEVELS)
 
 

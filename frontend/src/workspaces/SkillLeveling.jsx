@@ -222,7 +222,6 @@ function SkillLevelingWorkspace({
               { lvl: 80, label: '80' },
               { lvl: 92, label: '92 (50%)' },
               { lvl: 99, label: '99 (EA Cap)' },
-              { lvl: 120, label: '120' },
             ].filter((chip) => chip.lvl >= minTarget && chip.lvl <= plannerMax).map((chip) => (
               <button
                 key={chip.lvl}
