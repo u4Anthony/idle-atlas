@@ -3,7 +3,6 @@ import { Layers, Zap, Package, Loader2, RefreshCw, AlertTriangle, RotateCcw } fr
 import { maxLevel } from '../xpTable';
 import { fmtNum, fmtExact, fmtTime } from '../format';
 import PetKpi from '../ui/PetKpi.jsx';
-import { SKILLS } from '../data/defaults';
 import StageAllocationCard from '../ui/StageAllocationCard.jsx';
 import KpiCard from '../ui/KpiCard.jsx';
 
@@ -15,6 +14,7 @@ import KpiCard from '../ui/KpiCard.jsx';
 // the tab says so; it never shows an estimate of its own.
 function SkillLevelingWorkspace({
   state,
+  skills = [],
   liveCatalog,
   liveSync,
   liveSyncEnabled,
@@ -22,8 +22,11 @@ function SkillLevelingWorkspace({
   onResetSkillLevel,
   onResetEphemeralSkill,
 }) {
-  const [selectedSkill, setSelectedSkill] = useState('Woodcutting');
+  const [skillChoice, setSkillChoice] = useState('');
   const [targetLevel, setTargetLevel] = useState(80);
+  const selectedSkill = skills.some((skill) => skill.id === skillChoice)
+    ? skillChoice
+    : skills[0]?.id || 'Woodcutting';
   const [mode, setMode] = useState('bank_first');
   const [livePlan, setLivePlan] = useState(null);
   const [planLoading, setPlanLoading] = useState(false);
@@ -39,7 +42,7 @@ function SkillLevelingWorkspace({
   const levelOf = (id) => state.skills[id]?.level || saveSkills?.[id]?.level || 1;
   const selectSkill = (skillId) => {
     if (skillId !== selectedSkill) onResetEphemeralSkill(selectedSkill);
-    setSelectedSkill(skillId);
+    setSkillChoice(skillId);
   };
   const currentSkill = useMemo(
     () => state.skills[selectedSkill] || saveSkills?.[selectedSkill] || { level: 1, xp: 0 },
@@ -194,7 +197,7 @@ function SkillLevelingWorkspace({
             onChange={(e) => selectSkill(e.target.value)}
             className="w-full bg-[#0b0f17] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
           >
-            {SKILLS.map((s) => (
+            {skills.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.id} (Lv {levelOf(s.id)})
               </option>

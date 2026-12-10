@@ -20,9 +20,10 @@ import {
 import { useMelvorLiveSync } from './hooks/useMelvorLiveSync';
 import { useModalFocus } from './hooks/useModalFocus';
 import { useSkillOverrides } from './hooks/useSkillOverrides';
-import { clampLevel, levelToXp, resolveXpTable, xpToLevel } from './xpTable';
+import { resolveXpTable } from './xpTable';
 import { fmtNum } from './format';
-import { SKILL_LOOKUP } from './data/defaults';
+import { buildSkillList } from './data/defaults';
+import { skillsFromLevels } from './data/skills';
 import { EMPTY_STATE, normalizeState } from './stateSchema';
 import NoSaveScreen from './ui/NoSaveScreen.jsx';
 import DataQuality from './ui/DataQuality.jsx';
@@ -33,37 +34,6 @@ import RoiCombatWorkspace from './workspaces/RoiCombat.jsx';
 import ProfileBankWorkspace from './workspaces/ProfileBank.jsx';
 
 const STORAGE_KEY = 'mi2_optimizer_state_v1';
-
-// The save's own skill levels and XP, keyed by skill id, from a profile's `levels`.
-function skillsFromLevels(levels, xpTable) {
-  const skills = {};
-  Object.entries(levels).forEach(([rawKey, val]) => {
-    const matchedId = SKILL_LOOKUP[rawKey.toLowerCase()];
-    if (!matchedId) return;
-
-    if (typeof val === 'number' && !Number.isNaN(val)) {
-      const clamped = clampLevel(xpTable, val);
-      skills[matchedId] = { level: clamped, xp: levelToXp(xpTable, clamped) };
-    } else if (val && typeof val === 'object') {
-      const rawXp = typeof val.xp === 'number' && !Number.isNaN(val.xp)
-        ? Math.max(0, Math.floor(val.xp))
-        : null;
-      const rawLvl = typeof val.level === 'number' && !Number.isNaN(val.level)
-        ? clampLevel(xpTable, val.level)
-        : rawXp !== null
-        ? xpToLevel(xpTable, rawXp)
-        : null;
-
-      if (rawLvl !== null) {
-        skills[matchedId] = {
-          level: rawLvl,
-          xp: rawXp !== null ? rawXp : levelToXp(xpTable, rawLvl),
-        };
-      }
-    }
-  });
-  return skills;
-}
 
 function loadState(raw, base = EMPTY_STATE) {
   return normalizeState(raw, { base, strict: false }).state;
@@ -99,6 +69,7 @@ export default function App() {
     character: '',
     items: null,
     actions: null,
+    skills: [],
     bonusesBySkill: {},
     masteryRanks: {},
     safety: null,
@@ -144,13 +115,16 @@ export default function App() {
   const handleLiveProfile = useCallback((incoming) => {
     if (!incoming) return;
 
-    if (incoming.items || incoming.actions || incoming.bonusesBySkill || incoming.unlocks) {
+    if (incoming.items || incoming.actions || incoming.bonusesBySkill || incoming.unlocks || incoming.levels) {
       setLiveCatalog((prev) => {
         const xpTable = resolveXpTable(incoming.xpTable, prev.xpTable);
         return {
           character: incoming.character || prev.character,
           items: incoming.items || prev.items,
           actions: incoming.actions || prev.actions,
+          skills: incoming.levels && typeof incoming.levels === 'object'
+            ? buildSkillList(Object.keys(incoming.levels))
+            : prev.skills,
           bonusesBySkill: incoming.bonusesBySkill || prev.bonusesBySkill,
           masteryRanks: incoming.masteryRanks || prev.masteryRanks,
           safety: incoming.safety || prev.safety,
@@ -178,16 +152,24 @@ export default function App() {
       if (incoming.levels && typeof incoming.levels === 'object') {
         const saveSkills = skillsFromLevels(incoming.levels, xpTable);
         const overrides = prev.skillOverrides || {};
-        const nextSkills = { ...prev.skills };
-        let skillsChanged = false;
+        const nextSkills = {};
         for (const [skillId, saveSkill] of Object.entries(saveSkills)) {
-          if (overrides[skillId]) continue;
-          const current = nextSkills[skillId];
-          if (!current || current.level !== saveSkill.level || current.xp !== saveSkill.xp) {
-            nextSkills[skillId] = saveSkill;
-            skillsChanged = true;
+          nextSkills[skillId] = overrides[skillId] && prev.skills[skillId]
+            ? prev.skills[skillId]
+            : saveSkill;
+        }
+        for (const skillId of Object.keys(overrides)) {
+          if (overrides[skillId] && prev.skills[skillId] && !(skillId in nextSkills)) {
+            nextSkills[skillId] = prev.skills[skillId];
           }
         }
+        const skillIds = Object.keys(nextSkills);
+        const skillsChanged = skillIds.length !== Object.keys(prev.skills).length
+          || skillIds.some((skillId) => {
+            const current = prev.skills[skillId];
+            const next = nextSkills[skillId];
+            return !current || current.level !== next.level || current.xp !== next.xp;
+          });
         if (skillsChanged) {
           next.skills = nextSkills;
           changed = true;
@@ -538,6 +520,7 @@ export default function App() {
               {activeTab === 'leveling' && (
                 <SkillLevelingWorkspace
                   state={state}
+                  skills={liveCatalog.skills}
                   liveCatalog={liveCatalog}
                   liveSync={liveSync}
                   liveSyncEnabled={liveSyncEnabled}
@@ -566,6 +549,7 @@ export default function App() {
                   state={state}
                   setState={setState}
                   items={activeItems}
+                  skills={liveCatalog.skills}
                   xpTable={liveCatalog.xpTable}
                   saveSkills={liveCatalog.saveSkills}
                   onUpdateSkillLevel={updateSkillLevel}
