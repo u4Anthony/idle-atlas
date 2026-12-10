@@ -155,6 +155,7 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
   const [subTab, setSubTab] = useState('loops'); // 'loops' | 'bank'
   const [plans, setPlans] = useState({});
   const [plansError, setPlansError] = useState('');
+  const [rowPlanErrors, setRowPlanErrors] = useState({});
   const [expanded, setExpanded] = useState(null);
 
   const rankedLoops = useMemo(() => {
@@ -227,13 +228,18 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
       fetchGoldPlan({ actions: planRequests, targetGp: remainingGp, bank: bankStock })
         .then((next) => {
           if (!cancelled) {
-            setPlans(next || {});
+            const incoming = next || {};
+            setPlans((prev) => ({ ...prev, ...incoming }));
+            setRowPlanErrors((prev) => {
+              const nextErrors = { ...prev };
+              Object.keys(incoming).forEach((key) => delete nextErrors[key]);
+              return nextErrors;
+            });
             setPlansError('');
           }
         })
         .catch((err) => {
           if (!cancelled) {
-            setPlans({});
             setPlansError(err.message || 'the gold-plan request failed');
           }
         });
@@ -243,6 +249,43 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
       clearTimeout(timer);
     };
   }, [fetchGoldPlan, planRequests, remainingGp, bankStock]);
+
+  // Fetch a single expanded row on demand. Its failure stays scoped to that row, even if the row was
+  // outside the prefetched top methods.
+  useEffect(() => {
+    if (!fetchGoldPlan || !expanded) return undefined;
+    const row = rankedLoops.find((candidate) => candidate.action.id === expanded);
+    const key = row?.action.actionKey;
+    if (!key) return undefined;
+    let cancelled = false;
+    fetchGoldPlan({
+      actions: [{ key, future: Boolean(row.futureMethod) }],
+      targetGp: remainingGp,
+      bank: bankStock,
+    })
+      .then((next) => {
+        if (cancelled) return;
+        const plan = next && Object.prototype.hasOwnProperty.call(next, key) ? next[key] : null;
+        setPlans((prev) => ({ ...prev, [key]: plan }));
+        setRowPlanErrors((prev) => {
+          if (!(key in prev)) return prev;
+          const nextErrors = { ...prev };
+          delete nextErrors[key];
+          return nextErrors;
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRowPlanErrors((prev) => ({
+            ...prev,
+            [key]: err.message || 'the gold-plan request failed',
+          }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [expanded, rankedLoops, fetchGoldPlan, remainingGp, bankStock]);
 
   const activePlans = useMemo(
     () => (fetchGoldPlan && planRequests.length > 0 ? plans : {}),
@@ -655,9 +698,11 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
                                       ? 'Instant'
                                       : fmtTime(r.plan.sustainedSeconds / 3600))
                                 : (r.plan.instant ? 'Instant' : fmtTime(r.plan.activeSeconds / 3600)))
-                            : r.displayGpHr > 0
-                              ? fmtTime(remainingGp / r.displayGpHr)
-                              : '—'}
+                            : r.displayGpHr === Infinity
+                              ? 'Instant'
+                              : r.displayGpHr > 0
+                                ? fmtTime(remainingGp / r.displayGpHr)
+                                : '—'}
                         </td>
                         <td className="py-2.5 pr-3 text-right text-sky-300">
                           {r.selfSufficientXpHr == null ? '—' : fmtNum(r.selfSufficientXpHr)}
@@ -681,7 +726,12 @@ function GoldOptimizerWorkspace({ state, allActions, items, fetchGoldPlan, saveS
                       {expanded === r.action.id && (
                         <tr className="bg-[#0b0f17]/60">
                           <td colSpan={8} className="px-3 py-3">
-                            <ResourcePath row={r} plan={r.plan} useBankItems={useBankItems} loadError={plansError} />
+                            <ResourcePath
+                              row={r}
+                              plan={r.plan}
+                              useBankItems={useBankItems}
+                              loadError={r.plan === undefined ? rowPlanErrors[r.action.actionKey] : null}
+                            />
                           </td>
                         </tr>
                       )}
