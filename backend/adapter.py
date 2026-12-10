@@ -1164,6 +1164,9 @@ def cmd_profile(world):
 
     warnings = []
     state = world.state
+    stored_warnings = state.get("warnings")
+    if isinstance(stored_warnings, (list, tuple)):
+        warnings.extend(str(warning) for warning in stored_warnings if warning)
 
     header = state.get("header") or {}
     version = extract_field(state, "version", "save_version", default=extract_field(header, "version", "save_version"))

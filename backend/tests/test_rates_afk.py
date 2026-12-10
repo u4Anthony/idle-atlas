@@ -137,6 +137,26 @@ class ProfileGoldTests(unittest.TestCase):
         self.assertAlmostEqual(summaries["Crafting/Leather"]["net_gp_hr"], (7 - 5) * 1800)
 
 
+class ProfileWarningsTests(unittest.TestCase):
+    def test_decoder_warnings_are_included_in_the_profile(self):
+        world = SimpleNamespace(
+            state={
+                "header": {"character": "Test", "version": "0.0"},
+                "skills": {},
+                "bank": {},
+                "warnings": ["save version 0.0 not supported"],
+            },
+            active=[],
+        )
+        with mock.patch.object(adapter, "load_items_catalog", return_value={}), \
+                mock.patch.object(adapter, "extract_live_actions", return_value=[]), \
+                mock.patch.object(adapter, "extract_bonuses_and_ranks", return_value=({}, {})), \
+                mock.patch.object(adapter, "extract_idle_safety", return_value={"available": True}), \
+                mock.patch("melvor2sim.calculator.objects", return_value={}):
+            profile = adapter.cmd_profile(world)
+        self.assertEqual(profile["warnings"], ["save version 0.0 not supported"])
+
+
 class GoldPlanTests(unittest.TestCase):
     def test_target_quantity_uses_sale_price_and_bank_ingredients_shrink_the_path(self):
         ore, coal, bar, plate = (f"MelvorBase:{x}" for x in ("IronOre", "Coal", "IronsteelBar", "IronsteelPlatebody"))

@@ -23,6 +23,7 @@ import { fmtNum } from './format';
 import { SKILL_LOOKUP } from './data/defaults';
 import { EMPTY_STATE, normalizeState } from './stateSchema';
 import NoSaveScreen from './ui/NoSaveScreen.jsx';
+import DataQuality from './ui/DataQuality.jsx';
 import SkillLevelingWorkspace from './workspaces/SkillLeveling.jsx';
 import GoldOptimizerWorkspace from './workspaces/GoldOptimizer.jsx';
 import AfkPlannerWorkspace from './workspaces/AfkPlanner.jsx';
@@ -479,6 +480,7 @@ export default function App() {
               </p>
             </div>
           )}
+          {ready && <DataQuality warnings={liveCatalog.warnings} />}
         </aside>
 
         {/* Active Workspace */}
