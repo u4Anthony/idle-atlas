@@ -570,7 +570,9 @@ def action_rates_json(summary: dict) -> dict:
     """An engine action_summary as the API's `rates` object: camelCase, seconds, the app's item ids.
 
     interval, xpPerAction, pureXpHr and grossGpPerAction describe one completion of the action alone;
-    inputsPerAction is what one completion uses up (after the save's preservation). The rest cost the action
+    xpPerAction is the XP for the action's skill, xpPerSkill is the full per-skill split, and
+    xpTotalPerAction is the sum across skills (combat gives XP in several). inputsPerAction is what one
+    completion uses up (after the save's preservation). The rest cost the action
     with its full input chain from a standing start: selfSufficientXpHr, netGpPerAction, netGpHr,
     upstreamTimePerAction (seconds spent making the inputs), totalCycleSec, shopCostPerAction and
     rawPerAction (items bought or taken from passive sources per completion). Those are null, and
@@ -587,6 +589,8 @@ def action_rates_json(summary: dict) -> dict:
     return {
         "interval": summary["interval_s"],
         "xpPerAction": summary["xp_per_action"],
+        "xpPerSkill": summary.get("xp_per_skill") or {},
+        "xpTotalPerAction": summary.get("xp_total_per_action", summary["xp_per_action"]),
         "pureXpHr": summary["pure_xp_hr"],
         "grossGpPerAction": summary["gross_gp_per_action"],
         "inputsPerAction": items(summary["inputs_per_action"]),
@@ -1505,7 +1509,9 @@ def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "aut
         prep_hours = None
         if bottleneck and bottleneck["missing"] > 0 and bottleneck["itemId"] in unit_seconds:
             prep_hours = bottleneck["missing"] * unit_seconds[bottleneck["itemId"]] / 3600
-        total_xp = actual * rates["xpPerAction"]
+        xp_per_skill = rates.get("xpPerSkill") or {}
+        xp_per_action = xp_per_skill.get(action["skill"], 0) if xp_per_skill else rates["xpPerAction"]
+        total_xp = actual * xp_per_action
         skill = levels.get(action["skill"]) or {}
         start_xp = float(skill.get("xp") or table[skill_level(action["skill"])])
         end_level = level_for_xp(table, start_xp + total_xp)

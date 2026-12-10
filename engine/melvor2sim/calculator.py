@@ -1001,7 +1001,7 @@ def action_rates(actions, state, bonuses, reqs, calc=None, quests=False):
         if r is None or not r["ms"]:
             continue
         r.update(key=a["key"], skill=a["skill"], name=a["name"], level_req=a["level_req"] or 1,
-                 xp_split={a["skill"]: r["xp"]}, bonuses=calc.bonuses_for(a))
+                 xp_split=r.get("xp_split") or {a["skill"]: r["xp"]}, bonuses=calc.bonuses_for(a))
         if gate:
             r["quest"] = gate
         rates[a["key"]] = r
@@ -1105,8 +1105,7 @@ def chain_row(key, rates, best, sources, item_name, price, gold, state=None, unc
     sold = sorted(((q * price(it) * f, q * f, item_name(it)) for it, q in net.items()
                    if q > 1e-9 and price(it) > 0), reverse=True)
     sell_value = sum(v for v, _, _ in sold) - stock_value * f
-    own_xp = (sum(r["xp_split"].values()) * steps[key] * f if r["skill"] == "Combat"
-              else xp_by_skill.get(r["skill"], 0.0))
+    own_xp = xp_by_skill.get(r["skill"], 0.0)
     return dict(
         skill=r["skill"], name=r["name"], key=key, level_req=r["level_req"],
         xp_hr=own_xp, xp_total_hr=sum(xp_by_skill.values()), xp_by_skill=dict(xp_by_skill),
@@ -1153,11 +1152,19 @@ def action_summary(key, rates, best, sources, price, gold, state=None, passive_s
     """
     r = rates[key]
     interval = r["ms"] / 1000
-    xp = r["xp"]
+    xp_split = r.get("xp_split") or {}
+    xp_per_skill = {str(skill): float(value) for skill, value in xp_split.items()}
+    if xp_per_skill:
+        xp = xp_per_skill.get(r["skill"], 0.0)
+    else:
+        xp = r["xp"]
+        xp_per_skill = {r["skill"]: r["xp"]}
     coins = (r.get("currency") or {}).get(gold, 0.0)
     out = dict(
         interval_s=interval,
         xp_per_action=xp,
+        xp_per_skill=xp_per_skill,
+        xp_total_per_action=r["xp"],
         pure_xp_hr=xp / interval * 3600,
         gross_gp_per_action=sum(q * price(it) for it, q in r["outputs"].items()) + coins,
         inputs_per_action={it: n for it, n in r["inputs"].items() if n > 0},

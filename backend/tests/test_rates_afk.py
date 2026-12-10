@@ -79,6 +79,27 @@ class AfkSessionTests(unittest.TestCase):
         owned = adapter.cmd_afk(profile([mine]), {}, 1, "mine", {"Mining": {**MINER, "owned": True}})["session"]
         self.assertTrue(owned["pet"]["owned"])
 
+    def test_afk_uses_only_the_action_skills_share_of_a_combat_xp_split(self):
+        row = dict(key="Combat/Test", skill="Attack", name="Test", level_req=1, ms=2000,
+                   xp=15, xp_split={"Attack": 10, "Hitpoints": 5}, inputs={}, outputs={}, currency={}, detail="")
+        rates = {"Combat/Test": row}
+        summary = calculator.action_summary(
+            "Combat/Test", rates, calculator.solve_chains(rates, {}), {}, lambda item: 0, calculator.GOLD
+        )
+        api_rates = adapter.action_rates_json(summary)
+        self.assertEqual(api_rates["xpPerSkill"], {"Attack": 10, "Hitpoints": 5})
+        self.assertEqual(api_rates["xpPerAction"], 10)
+
+        attack_pet = {"id": "Attacker", "name": "Attacker", "scale": 1_000, "owned": False}
+        session = adapter.cmd_afk(
+            profile([action("combat", "Attack", 1, api_rates)],
+                    levels={"Attack": {"level": 1, "xp": 0}, "Hitpoints": {"level": 1, "xp": 0}}),
+            {}, 1, "combat", {"Attack": attack_pet},
+        )["session"]
+        self.assertEqual(session["totalXp"], 18_000)
+        self.assertEqual(session["endLevel"], adapter.level_for_xp(adapter.xp_table(), 18_000))
+        self.assertAlmostEqual(session["petChance"], 100 * (1 - (1 - 1 / 1_000) ** 18_000), places=9)
+
     def test_unknown_or_locked_action_is_refused(self):
         locked = action("locked", "Mining", 1, rates(1.0, 1), unlocked=False)
         with self.assertRaises(adapter.UnknownAction):
