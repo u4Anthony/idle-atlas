@@ -16,8 +16,13 @@ const cleanEntries = (entries) => (entries || [])
   .filter((entry) => entry.item && Number.isFinite(Number(entry.qty)) && Number(entry.qty) >= 0)
   .map((entry) => ({ item: entry.item, qty: Number(entry.qty) }));
 
+const inputClass = 'mt-1 w-full rounded-lg border border-slate-700 bg-[#0b0f17] px-2.5 py-2 text-xs text-white';
+const labelClass = 'text-[11px] font-semibold text-slate-400';
+const actionInputClass = 'mt-1 w-full rounded border border-slate-700 bg-[#0b0f17] px-2 py-1.5 text-xs text-white';
+
 function ItemQuantityRows({ label, entries, items, onChange }) {
   const options = useMemo(() => Object.values(items || {})
+    .filter((item) => item?.id)
     .map((item) => ({ id: item.id, name: item.name || item.id }))
     .sort((a, b) => a.name.localeCompare(b.name)), [items]);
 
@@ -122,60 +127,83 @@ function CustomActionManager({ customActions, setState, skills = [], items = {},
   return (
     <div className="space-y-4">
       <form onSubmit={addCustomAction} className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h3 className="text-sm font-bold text-white">Add Custom Action / Early Access Hotfix Override</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
-          <input
-            type="text"
-            placeholder="Action Name"
-            aria-label="Custom action name"
-            value={newRecipe.name}
-            onChange={(event) => updateNew('name', event.target.value)}
-            className="col-span-2 bg-[#0b0f17] border border-slate-700 rounded-lg px-3 py-2 text-white"
-          />
-          <select
-            value={customSkill}
-            aria-label="Custom action skill"
-            onChange={(event) => updateNew('skill', event.target.value)}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          >
-            {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.id}</option>)}
-          </select>
-          <input
-            type="number"
-            min={1}
-            placeholder="Lv"
-            aria-label="Custom action level"
-            value={newRecipe.level}
-            onChange={(event) => updateNew('level', Math.max(1, Number(event.target.value) || 1))}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          />
-          <input
-            type="number"
-            min={0}
-            placeholder="XP"
-            aria-label="Custom action XP"
-            value={newRecipe.xp}
-            onChange={(event) => updateNew('xp', Math.max(0, Number(event.target.value) || 0))}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          />
-          <input
-            type="number"
-            min={0.1}
-            step={0.1}
-            placeholder="Seconds"
-            aria-label="Custom action interval"
-            value={newRecipe.interval}
-            onChange={(event) => updateNew('interval', Math.max(0.1, Number(event.target.value) || 0.1))}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          />
-          <input
-            type="number"
-            placeholder="Direct GP"
-            aria-label="Custom action direct GP"
-            value={newRecipe.directGp}
-            onChange={(event) => updateNew('directGp', Number(event.target.value) || 0)}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          />
+        <div>
+          <h3 className="text-sm font-bold text-white">Add Custom Action / Early Access Hotfix Override</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Describe one completion of the action, then add any items it consumes or produces.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <label className={`${labelClass} col-span-2 md:col-span-1`}>
+            Action name
+            <input
+              type="text"
+              placeholder="Action name"
+              aria-label="Custom action name"
+              value={newRecipe.name}
+              onChange={(event) => updateNew('name', event.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Skill
+            <select
+              aria-label="Custom action skill"
+              value={customSkill}
+              onChange={(event) => updateNew('skill', event.target.value)}
+              className={inputClass}
+            >
+              {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.id}</option>)}
+            </select>
+          </label>
+          <label className={labelClass}>
+            Level
+            <input
+              type="number"
+              min={1}
+              placeholder="Level"
+              aria-label="Custom action level"
+              value={newRecipe.level}
+              onChange={(event) => updateNew('level', Math.max(1, Number(event.target.value) || 1))}
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            XP per action
+            <input
+              type="number"
+              min={0}
+              placeholder="XP"
+              aria-label="Custom action XP"
+              value={newRecipe.xp}
+              onChange={(event) => updateNew('xp', Math.max(0, Number(event.target.value) || 0))}
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Seconds per action
+            <input
+              type="number"
+              min={0.1}
+              step={0.1}
+              placeholder="Seconds"
+              aria-label="Custom action interval"
+              value={newRecipe.interval}
+              onChange={(event) => updateNew('interval', Math.max(0.1, Number(event.target.value) || 0.1))}
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Direct GP per action
+            <input
+              type="number"
+              placeholder="Direct GP"
+              aria-label="Custom action direct GP"
+              value={newRecipe.directGp}
+              onChange={(event) => updateNew('directGp', Number(event.target.value) || 0)}
+              className={inputClass}
+            />
+          </label>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div>
@@ -201,7 +229,7 @@ function CustomActionManager({ customActions, setState, skills = [], items = {},
           type="submit"
           className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg px-3 py-2 flex items-center justify-center gap-1 text-xs"
         >
-          <Plus size={14} aria-hidden="true" /> Add
+          <Plus size={14} aria-hidden="true" /> Add custom action
         </button>
       </form>
 
@@ -212,113 +240,120 @@ function CustomActionManager({ customActions, setState, skills = [], items = {},
             No custom actions yet. Add one above with its inputs and outputs.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="text-slate-400 border-b border-slate-800">
-                <tr>
-                  <th scope="col" className="py-2 pr-3">Name</th>
-                  <th scope="col" className="py-2 pr-3">Skill</th>
-                  <th scope="col" className="py-2 pr-3 text-right">Lv</th>
-                  <th scope="col" className="py-2 pr-3 text-right">XP</th>
-                  <th scope="col" className="py-2 pr-3 text-right">Seconds</th>
-                  <th scope="col" className="py-2 pr-3 text-right">Direct GP</th>
-                  <th scope="col" className="py-2 pr-3">Inputs</th>
-                  <th scope="col" className="py-2 pr-3">Outputs</th>
-                  <th scope="col" className="py-2 text-right">Delete</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {actions.map((action) => (
-                  <tr key={action.id} className="align-top">
-                    <td className="py-2 pr-3">
+          <div className="space-y-3">
+            {actions.map((action) => (
+              <section
+                key={action.id}
+                aria-label={`Custom action ${action.name}`}
+                className="rounded-xl border border-slate-800 bg-[#0b0f17]/60 p-3"
+              >
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
+                  <div className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+                    <label className={labelClass}>
+                      Name
                       <input
                         type="text"
                         aria-label={`Name for custom action ${action.name}`}
                         value={action.name}
                         onChange={(event) => updateAction(action.id, { name: event.target.value })}
-                        className="w-40 rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 text-white"
+                        className={actionInputClass}
                       />
-                    </td>
-                    <td className="py-2 pr-3">
+                    </label>
+                    <label className={labelClass}>
+                      Skill
                       <select
                         aria-label={`Skill for custom action ${action.name}`}
                         value={action.skill}
                         onChange={(event) => updateAction(action.id, { skill: event.target.value })}
-                        className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 text-white"
+                        className={actionInputClass}
                       >
                         {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.id}</option>)}
                       </select>
-                    </td>
-                    <td className="py-2 pr-3 text-right">
+                    </label>
+                    <label className={labelClass}>
+                      Level
                       <input
                         type="number"
                         min={1}
                         aria-label={`Level for custom action ${action.name}`}
                         value={action.level}
-                        onChange={(event) => updateAction(action.id, { level: Math.max(1, Number(event.target.value) || 1) })}
-                        className="w-16 rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 text-right text-white"
+                        onChange={(event) => updateAction(action.id, {
+                          level: Math.max(1, Number(event.target.value) || 1),
+                        })}
+                        className={actionInputClass}
                       />
-                    </td>
-                    <td className="py-2 pr-3 text-right">
+                    </label>
+                    <label className={labelClass}>
+                      XP per action
                       <input
                         type="number"
                         min={0}
                         aria-label={`XP for custom action ${action.name}`}
                         value={action.xp}
-                        onChange={(event) => updateAction(action.id, { xp: Math.max(0, Number(event.target.value) || 0) })}
-                        className="w-20 rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 text-right text-white"
+                        onChange={(event) => updateAction(action.id, {
+                          xp: Math.max(0, Number(event.target.value) || 0),
+                        })}
+                        className={actionInputClass}
                       />
-                    </td>
-                    <td className="py-2 pr-3 text-right">
+                    </label>
+                    <label className={labelClass}>
+                      Seconds per action
                       <input
                         type="number"
                         min={0.1}
                         step={0.1}
                         aria-label={`Interval for custom action ${action.name}`}
                         value={action.interval}
-                        onChange={(event) => updateAction(action.id, { interval: Math.max(0.1, Number(event.target.value) || 0.1) })}
-                        className="w-20 rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 text-right text-white"
+                        onChange={(event) => updateAction(action.id, {
+                          interval: Math.max(0.1, Number(event.target.value) || 0.1),
+                        })}
+                        className={actionInputClass}
                       />
-                    </td>
-                    <td className="py-2 pr-3 text-right">
+                    </label>
+                    <label className={labelClass}>
+                      Direct GP per action
                       <input
                         type="number"
                         aria-label={`Direct GP for custom action ${action.name}`}
                         value={action.directGp}
-                        onChange={(event) => updateAction(action.id, { directGp: Number(event.target.value) || 0 })}
-                        className="w-24 rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 text-right text-white"
+                        onChange={(event) => updateAction(action.id, {
+                          directGp: Number(event.target.value) || 0,
+                        })}
+                        className={actionInputClass}
                       />
-                    </td>
-                    <td className="py-2 pr-3 min-w-56">
-                      <ItemQuantityRows
-                        label={`${action.name} input`}
-                        entries={action.inputs || []}
-                        items={items}
-                        onChange={(entries) => updateAction(action.id, { inputs: entries })}
-                      />
-                    </td>
-                    <td className="py-2 pr-3 min-w-56">
-                      <ItemQuantityRows
-                        label={`${action.name} output`}
-                        entries={action.outputs || []}
-                        items={items}
-                        onChange={(entries) => updateAction(action.id, { outputs: entries })}
-                      />
-                    </td>
-                    <td className="py-2 text-right">
-                      <button
-                        type="button"
-                        aria-label={`Delete custom action ${action.name}`}
-                        onClick={() => deleteAction(action.id)}
-                        className="rounded border border-slate-700 p-1.5 text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Delete custom action ${action.name}`}
+                    onClick={() => deleteAction(action.id)}
+                    className="flex shrink-0 items-center justify-center gap-1 self-start rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-400 hover:border-rose-500/50 hover:text-rose-300 xl:self-auto"
+                  >
+                    <Trash2 size={13} aria-hidden="true" /> Delete
+                  </button>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-800 pt-3 md:grid-cols-2">
+                  <div>
+                    <div className="mb-1 text-xs font-semibold text-slate-300">Inputs per action</div>
+                    <ItemQuantityRows
+                      label={`${action.name} input`}
+                      entries={action.inputs || []}
+                      items={items}
+                      onChange={(entries) => updateAction(action.id, { inputs: entries })}
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 text-xs font-semibold text-slate-300">Outputs per action</div>
+                    <ItemQuantityRows
+                      label={`${action.name} output`}
+                      entries={action.outputs || []}
+                      items={items}
+                      onChange={(entries) => updateAction(action.id, { outputs: entries })}
+                    />
+                  </div>
+                </div>
+              </section>
+            ))}
           </div>
         )}
       </div>
