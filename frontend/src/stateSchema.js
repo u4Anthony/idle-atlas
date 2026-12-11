@@ -141,6 +141,30 @@ function normalizeKeepListVersion(value, strict) {
   return { ok: true, value };
 }
 
+function normalizeItemQuantities(value, label, strict) {
+  if (value === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(value)) {
+    return strict ? { ok: false, error: `${label} must be an array of item quantities.` } : { ok: true, value: [] };
+  }
+  const entries = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const entry = value[i];
+    if (
+      !isRecord(entry)
+      || !isSafeKey(entry.item)
+      || !isFiniteNumber(entry.qty)
+      || entry.qty < 0
+    ) {
+      if (strict) {
+        return { ok: false, error: `${label}[${i}] must have an item id and a non-negative quantity.` };
+      }
+      continue;
+    }
+    entries.push({ item: entry.item, qty: entry.qty });
+  }
+  return { ok: true, value: entries };
+}
+
 function normalizeCustomActions(value, strict) {
   if (!Array.isArray(value)) return invalid(strict, 'customActions must be an array.');
   const actions = [];
@@ -183,10 +207,15 @@ function normalizeCustomActions(value, strict) {
       if (strict) return { ok: false, error: `customActions[${i}].outputs must be an array.` };
       continue;
     }
+    const inputs = normalizeItemQuantities(action.inputs, `customActions[${i}].inputs`, strict);
+    if (!inputs.ok) return inputs;
+    const outputs = normalizeItemQuantities(action.outputs, `customActions[${i}].outputs`, strict);
+    if (!outputs.ok) return outputs;
     actions.push({
       ...action,
       ...numbers,
-      inputs: Array.isArray(action.inputs) ? action.inputs : [],
+      inputs: inputs.value,
+      outputs: outputs.value,
     });
   }
   return { ok: true, value: actions };

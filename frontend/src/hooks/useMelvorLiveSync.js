@@ -142,8 +142,8 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: selectedSaveId,
-          actions: actions.map(({ id, name, skill, level, xp, interval, directGp }) => ({
-            id, name, skill, level, xp, interval, directGp,
+          actions: actions.map(({ id, name, skill, level, xp, interval, directGp, inputs, outputs }) => ({
+            id, name, skill, level, xp, interval, directGp, inputs, outputs,
           })),
         }),
       });

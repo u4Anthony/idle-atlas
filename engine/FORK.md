@@ -22,7 +22,7 @@ other upstream commit matched more files.
 - `calculator.py`: `action_summary` gives one action's numbers for Idle Atlas (interval, XP per action, XP/hr on
   its own and with its input chain, gross and net GP, upstream and cycle time, shop cost, raw inputs) from the
   existing `chain_row` and `expand`; `custom_rate` builds a rate row for a player-typed action with the save's
-  skill-wide XP and interval bonuses. `planner.py`: `xp_table(up_to)` replaces `_xp_table` (same `XP`);
+  skill-wide XP and interval bonuses and optional per-completion item inputs/outputs. `planner.py`: `xp_table(up_to)` replaces `_xp_table` (same `XP`);
   `skill_pet(skill, owned, pets)` finds the skill's base pet in the game's Pet table (the ChancePerExperience
   trigger on the skill's XP with the smallest ScaleFactor: 13,034,431 for skill pets, 104,273,167 for master
   pets) and whether the save has it; `pet_chance(xp, scale)` is 1 in ScaleFactor per XP. `calculator.py`:

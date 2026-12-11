@@ -174,6 +174,11 @@ class AfkQuery(BaseModel):
     action: str = "auto"  # an action id from the profile, or "auto"
 
 
+class CustomActionItem(BaseModel):
+    item: str
+    qty: float = Field(ge=0)
+
+
 class CustomAction(BaseModel):
     id: str
     name: str = ""
@@ -182,6 +187,8 @@ class CustomAction(BaseModel):
     xp: float = Field(ge=0)
     interval: float = Field(gt=0)  # seconds
     directGp: float = 0
+    inputs: list[CustomActionItem] = Field(default_factory=list)
+    outputs: list[CustomActionItem] = Field(default_factory=list)
 
 
 class RatesBody(BaseModel):
