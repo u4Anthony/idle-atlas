@@ -32,3 +32,8 @@ __pycache__/
 .venv/
 *.egg-info/
 build/
+
+# Local tool settings and vendored reference data
+.gemini/
+.impeccable/
+vendor/
