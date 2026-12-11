@@ -15,9 +15,9 @@ The React interface and current workspaces live in `frontend/src/App.jsx`; share
 
 The backend's settings (`IDLE_ATLAS_PORT`, `MELVOR_SAVES_ROOT`, `MELVOR2SIM_DATA`, `--dist`) are documented once, in [README.md](README.md#backend-settings).
 
-`npm --prefix frontend run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build and the Python tests; run it before opening a PR. It needs `pre-commit`, plus a `python` with the engine and backend installed, on PATH (`pip install pre-commit -e ./engine -e "./backend[test]"`). Run `pre-commit install` once per clone to gate commits on the same hooks.
+`npm --prefix frontend run check` runs the pre-commit hooks (ESLint, ruff, file checks) on every file, the build, the frontend component tests and the Python tests; run it before opening a PR. It needs `pre-commit`, plus a `python` with the engine and backend installed, on PATH (`pip install pre-commit -e ./engine -e "./backend[test]"`). Run `pre-commit install` once per clone to gate commits on the same hooks.
 
-The root package has no frontend test script. Live profiles, plans and safety checks need the simulator's generated game tables.
+`npm --prefix frontend test` runs the Vitest/Testing Library component tests. Live profiles, plans and safety checks need the simulator's generated game tables.
 
 ## Style and Naming
 
