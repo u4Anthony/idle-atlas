@@ -66,8 +66,19 @@ def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "aut
                     "missing": max(0, needed - owned),
                     "depletionHrs": depletion_hrs,
                 }
-            inputs.append({"itemId": item, "name": name, "owned": owned, "neededForWindow": needed,
-                           "depletionHrs": depletion_hrs})
+            inputs.append({
+                "itemId": item,
+                "name": name,
+                "perAction": per_action,
+                "owned": owned,
+                "neededForWindow": needed,
+                "depletionHrs": depletion_hrs,
+                "shortForWindow": sustainable < window_actions,
+            })
+        for entry in inputs:
+            used = round(actual * entry["perAction"], 6)
+            entry["usedInSession"] = used
+            entry["remaining"] = round(max(0.0, entry["owned"] - used), 6)
         prep_hours = None
         if bottleneck and bottleneck["missing"] > 0 and bottleneck["itemId"] in unit_seconds:
             prep_hours = bottleneck["missing"] * unit_seconds[bottleneck["itemId"]] / 3600
@@ -81,6 +92,7 @@ def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "aut
             "actionId": action["id"],
             "actionName": action["name"],
             "skill": action["skill"],
+            "level": action["level"],
             "interval": interval,
             "windowActions": window_actions,
             "actualActions": actual,
@@ -89,6 +101,8 @@ def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "aut
             "prepGatherHours": prep_hours,
             "inputs": inputs,
             "totalXp": total_xp,
+            "startXp": start_xp,
+            "endXp": start_xp + total_xp,
             "startLevel": skill_level(action["skill"]),
             "endLevel": end_level,
             "levelsGained": max(0, end_level - skill_level(action["skill"])),
@@ -96,20 +110,31 @@ def cmd_afk(profile: dict, unit_seconds: dict, hours: int, action_id: str = "aut
             **_facade().pet_json(skill_pets.get(action["skill"]), total_xp),
         }
 
-    result = None
+    def comparison(row):
+        """The session fields needed for side-by-side action comparison."""
+        keys = (
+            "actionId", "actionName", "skill", "level", "interval", "actualHours", "actualActions",
+            "totalXp", "startXp", "endXp", "startLevel", "endLevel", "levelsGained", "totalGp",
+        )
+        return {**{key: row[key] for key in keys}, "bottleneck": row["bottleneck"]}
+
+    runs = [session(action) for action in options]
     if action_id == "auto":
-        runs = [session(a) for a in options]
-        survivors = [r for r in runs if r["bottleneck"] is None]
-        result = max(survivors or runs, key=lambda r: r["totalXp"], default=None)
+        survivors = [row for row in runs if row["bottleneck"] is None]
+        result = max(survivors or runs, key=lambda row: row["totalXp"], default=None)
     else:
-        action = next((a for a in options if a["id"] == action_id), None)
-        if action is None:
+        result = next((row for row in runs if row["actionId"] == action_id), None)
+        if result is None:
             raise _facade().UnknownAction(f"Not an unlocked action in this save: {action_id}")
-        result = session(action)
+    comparisons = sorted(
+        (comparison(row) for row in runs),
+        key=lambda row: (-row["totalXp"], row["actionName"].casefold()),
+    )
     return {
         "ok": True,
         "hours": hours,
         "auto": action_id == "auto",
         "options": [{"id": a["id"], "name": a["name"], "skill": a["skill"], "level": a["level"]} for a in options],
+        "comparisons": comparisons,
         "session": result,
     }

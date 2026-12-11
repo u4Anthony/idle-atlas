@@ -322,9 +322,12 @@ def create_app(save_root: Path | None = None, dist: Path | None = DEFAULT_DIST) 
         return _json({"ok": False, "error": exc.detail}, exc.status_code)
 
     @app.exception_handler(adapter.UnknownSkill)
-    @app.exception_handler(adapter.UnknownAction)
     async def unknown_skill(request, exc):
         return _json({"ok": False, "error": str(exc)}, 400)
+
+    @app.exception_handler(adapter.UnknownAction)
+    async def unknown_action(request, exc):
+        return _json({"ok": False, "error": str(exc), "code": "unknown_action"}, 400)
 
     @app.exception_handler(adapter.TargetOutOfRange)
     async def target_out_of_range(request, exc):

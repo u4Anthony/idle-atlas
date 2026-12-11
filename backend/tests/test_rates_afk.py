@@ -85,6 +85,39 @@ class AfkSessionTests(unittest.TestCase):
         self.assertEqual(session["endLevel"], 28)
         self.assertIsNone(session["petChance"])  # no pet given for Smithing
 
+    def test_session_details_include_end_xp_and_input_depletion(self):
+        smelt = action("smelt", "Smithing", 1, rates(2.0, 50, {"copper_ore": 1.5}, gross=10))
+        result = adapter.cmd_afk(profile([smelt], {"copper_ore": 300}), {}, 1, "smelt")
+        session = result["session"]
+        self.assertEqual(session["startXp"], 1_200)
+        self.assertEqual(session["endXp"], 11_200)
+        self.assertEqual(session["actualHours"], 400 / 3600)
+        self.assertEqual(session["inputs"], [{
+            "itemId": "copper_ore",
+            "name": "Copper Ore",
+            "perAction": 1.5,
+            "owned": 300,
+            "neededForWindow": 2_700,
+            "usedInSession": 300,
+            "remaining": 0,
+            "depletionHrs": 400 / 3600,
+            "shortForWindow": True,
+        }])
+
+    def test_comparisons_rank_actions_for_the_same_window_and_bank(self):
+        smelt = action("smelt", "Smithing", 1, rates(2.0, 50, {"copper_ore": 1}, gross=10))
+        mine = action("mine", "Mining", 1, rates(3.0, 7, gross=2))
+        result = adapter.cmd_afk(profile([smelt, mine], {"copper_ore": 100}), {}, 1)
+        self.assertEqual([row["actionId"] for row in result["comparisons"]], ["mine", "smelt"])
+        best = result["comparisons"][0]
+        self.assertEqual(best["totalXp"], 8_400)
+        self.assertEqual(best["endXp"], 1_200 + 8_400)
+        self.assertEqual(best["actualHours"], 1)
+        self.assertIsNone(best["bottleneck"])
+        stalled = result["comparisons"][1]
+        self.assertEqual(stalled["actualActions"], 100)
+        self.assertEqual(stalled["bottleneck"]["itemId"], "copper_ore")
+
     def test_pet_chance_uses_the_skills_pet_and_says_when_the_save_has_it(self):
         mine = action("mine", "Mining", 1, rates(3.0, 7))
         session = adapter.cmd_afk(profile([mine]), {}, 1, "mine", {"Mining": MINER})["session"]
@@ -349,6 +382,7 @@ class EndpointTests(unittest.TestCase):
         self.assertAlmostEqual(session["prepGatherHours"], 1_700 * 3.0 / 3600)
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(unknown.status_code, 400)
+        self.assertEqual(unknown.json()["code"], "unknown_action")
 
     def test_an_out_of_range_target_is_a_400_naming_the_valid_range(self):
         with self.client() as client:
