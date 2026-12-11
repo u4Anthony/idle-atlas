@@ -329,6 +329,18 @@ class CustomRateTests(unittest.TestCase):
         self.assertAlmostEqual(s["net_gp_hr"], 50 * 1800)
         self.assertEqual(s["cycle_s"], 2.0)
 
+    def test_inputs_and_outputs_are_part_of_the_rate_row(self):
+        r = calculator.custom_rate(
+            "Custom/items", "Items", "Smithing", 25, 2500, 0,
+            calculator.Bonuses([], include_uncertain=False), GOLD,
+            inputs={ORE: 2}, outputs={BAR: 1},
+        )
+        self.assertEqual(r["inputs"], {ORE: 2})
+        self.assertEqual(r["outputs"], {BAR: 1})
+        s = summary("Custom/items", {"Custom/items": r})
+        self.assertEqual(s["inputs_per_action"], {ORE: 2})
+        self.assertAlmostEqual(s["gross_gp_per_action"], 10)
+
 
 class XpTableTests(unittest.TestCase):
     def test_known_levels(self):

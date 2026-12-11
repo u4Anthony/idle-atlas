@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Lock, Unlock, Plus, Search, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { Lock, Unlock, Search, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { maxLevel } from '../xpTable';
 import { CATEGORY_ORDER as SKILL_CATEGORY_ORDER } from '../data/defaults';
 import NumField from '../ui/NumField.jsx';
+import CustomActionManager from '../ui/CustomActionManager.jsx';
 
 // ============================================================================
 // WORKSPACE 5: CHARACTER PROFILE, BANK & DATA EDITOR
@@ -50,17 +51,6 @@ function ProfileBankWorkspace({
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [bankPage, setBankPage] = useState(1);
-  const [newRecipe, setNewRecipe] = useState({
-    name: '',
-    skill: 'Smithing',
-    level: 1,
-    xp: 25,
-    interval: 2.5,
-    directGp: 50,
-  });
-  const customSkill = skills.some((skill) => skill.id === newRecipe.skill)
-    ? newRecipe.skill
-    : skills[0]?.id || newRecipe.skill;
 
   const updateBankQty = (itemId, qty) => {
     setState((prev) => ({
@@ -93,27 +83,6 @@ function ProfileBankWorkspace({
       return { ...prev, keepList };
     });
     showToast(`${protectedFlag ? 'Protected' : 'Unprotected'} ${itemIds.length} filtered item${itemIds.length === 1 ? '' : 's'}.`);
-  };
-
-  const addCustomAction = (e) => {
-    e.preventDefault();
-    if (!newRecipe.name.trim()) return;
-    const action = {
-      id: `custom_${Date.now()}`,
-      skill: customSkill,
-      name: newRecipe.name.trim(),
-      level: Number(newRecipe.level) || 1,
-      xp: Number(newRecipe.xp) || 10,
-      interval: Number(newRecipe.interval) || 2.5,
-      directGp: Number(newRecipe.directGp) || 0,
-      inputs: [],
-    };
-    setState((prev) => ({
-      ...prev,
-      customActions: [...(prev.customActions || []), action],
-    }));
-    setNewRecipe({ ...newRecipe, name: '' });
-    showToast(`Added custom action: ${action.name}`);
   };
 
   const categoryOptions = useMemo(() => {
@@ -428,50 +397,14 @@ function ProfileBankWorkspace({
         )}
       </div>
 
-      {/* Custom Recipe / Hotfix Override Form */}
-      <form onSubmit={addCustomAction} className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h3 className="text-sm font-bold text-white">Add Custom Action / Early Access Hotfix Override</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
-          <input
-            type="text"
-            placeholder="Action Name"
-            aria-label="Custom action name"
-            value={newRecipe.name}
-            onChange={(e) => setNewRecipe({ ...newRecipe, name: e.target.value })}
-            className="col-span-2 bg-[#0b0f17] border border-slate-700 rounded-lg px-3 py-2 text-white"
-          />
-          <select
-            value={customSkill}
-            aria-label="Custom action skill"
-            onChange={(e) => setNewRecipe({ ...newRecipe, skill: e.target.value })}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          >
-            {skills.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
-          </select>
-          <input
-            type="number"
-            placeholder="Lv"
-            aria-label="Custom action level"
-            value={newRecipe.level}
-            onChange={(e) => setNewRecipe({ ...newRecipe, level: e.target.value })}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          />
-          <input
-            type="number"
-            placeholder="XP"
-            aria-label="Custom action XP"
-            value={newRecipe.xp}
-            onChange={(e) => setNewRecipe({ ...newRecipe, xp: e.target.value })}
-            className="bg-[#0b0f17] border border-slate-700 rounded-lg px-2 py-2 text-white"
-          />
-          <button
-            type="submit"
-            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg px-3 py-2 flex items-center justify-center gap-1"
-          >
-            <Plus size={14} /> Add
-          </button>
-        </div>
-      </form>
+      {/* Custom actions / hotfix overrides */}
+      <CustomActionManager
+        customActions={state.customActions}
+        setState={setState}
+        skills={skills}
+        items={items}
+        showToast={showToast}
+      />
     </div>
   );
 }

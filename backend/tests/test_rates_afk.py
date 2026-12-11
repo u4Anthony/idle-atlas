@@ -266,7 +266,11 @@ class EndpointTests(unittest.TestCase):
             planner=SimpleNamespace(skills=lambda: [{"skill": "Smithing"}, {"skill": "Mining"}]),
             bonuses=calculator.Bonuses([bonus("PercentXPGained", 0.1, "Smithing"),
                                         bonus("PercentInterval", -0.2, "Smithing")], include_uncertain=False),
-            price=lambda item: 0,
+            items={
+                "MelvorBase:CopperOre": {"DisplayName": {"Singular": "Copper Ore"}},
+                "MelvorBase:IronBar": {"DisplayName": {"Singular": "Iron Bar"}},
+            },
+            price=lambda item: {"MelvorBase:CopperOre": 2, "MelvorBase:IronBar": 10}.get(item, 0),
         )
 
         def load(engine, path):
@@ -296,6 +300,32 @@ class EndpointTests(unittest.TestCase):
         self.assertAlmostEqual(r["xpPerAction"], 27.5)
         self.assertAlmostEqual(r["netGpHr"], 90_000)
         self.assertEqual(r["totalCycleSec"], 2.0)
+
+    def test_custom_action_inputs_and_outputs_round_trip_to_engine_item_ids(self):
+        body = {"actions": [{
+            "id": "custom_items", "name": "Smelt", "skill": "Smithing", "level": 1, "xp": 25,
+            "interval": 2.5, "directGp": 1,
+            "inputs": [{"item": "copperore", "qty": 2}],
+            "outputs": [{"item": "ironbar", "qty": 3}],
+        }]}
+        with self.client() as client:
+            res = client.post("/api/melvor/rates", json=body)
+        self.assertEqual(res.status_code, 200)
+        r = res.json()["rates"]["custom_items"]
+        self.assertEqual(r["inputsPerAction"], {"copperore": 2})
+        self.assertEqual(r["missingInput"], "copperore")
+        self.assertAlmostEqual(r["grossGpPerAction"], 31.0)  # 3 bars at 10 GP + 1 direct GP
+        self.assertIsNone(r["netGpHr"])
+
+    def test_custom_action_item_quantities_are_validated(self):
+        body = {"actions": [{
+            "id": "bad_items", "skill": "Smithing", "xp": 1, "interval": 1,
+            "inputs": [{"item": "copperore", "qty": -1}],
+        }]}
+        with self.client() as client:
+            res = client.post("/api/melvor/rates", json=body)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("qty", res.json()["error"])
 
     def test_rates_refuses_bad_bodies_and_unknown_skills(self):
         with self.client() as client:

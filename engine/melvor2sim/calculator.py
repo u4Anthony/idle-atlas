@@ -1306,16 +1306,20 @@ def plan_action(key, rates, best, sources, price, gold, state=None, stock=None, 
     )
 
 
-def custom_rate(key, name, skill, base_xp, interval_ms, gp, bonuses, gold):
+def custom_rate(key, name, skill, base_xp, interval_ms, gp, bonuses, gold, inputs=None, outputs=None):
     """A rate row for an action the player typed in (no game data behind it): base XP, interval and GP per
     completion, with the save's bonuses that apply to the whole skill (XP and interval; context-bound bonuses
-    such as one recipe's or one item's never match). Uses the artisan interval formula."""
+    such as one recipe's or one item's never match). Uses the artisan interval formula.
+
+    `inputs` and `outputs` are optional {engine item id: quantity per completion} maps.
+    """
     a = dict(key=key, skill=skill, id=None, category=None, subcategory=None, raw_extra={}, outputs=[])
     t = lambda s: bonuses.total(a, s)
     ms = max(1, math.floor(interval_ms * (1 + t("PercentInterval")) + t("FlatInterval")))
     xp = (base_xp + t("FlatXPGained")) * (1 + t("PercentXPGained"))
-    return dict(key=key, skill=skill, name=name, level_req=1, ms=ms, xp=xp, xp_split={skill: xp}, inputs={},
-                outputs={}, currency={gold: gp} if gp else {}, detail=f"{ms}ms (custom action)")
+    return dict(key=key, skill=skill, name=name, level_req=1, ms=ms, xp=xp, xp_split={skill: xp},
+                inputs=dict(inputs or {}), outputs=dict(outputs or {}),
+                currency={gold: gp} if gp else {}, detail=f"{ms}ms (custom action)")
 
 
 # ---------------------------------------------------------------- combat history
