@@ -104,7 +104,13 @@ class Engine:
                 cached = self._cache_get(key)
                 if cached is not None:
                     return cached
-            result = {"ok": True, "meta": save.model_dump(), **self.run(save, adapter.cmd_profile)}
+
+            def build_profile(world):
+                world._idle_atlas_cache_key = key
+                world._idle_atlas_refresh = force
+                return adapter.cmd_profile(world)
+
+            result = {"ok": True, "meta": save.model_dump(), **self.run(save, build_profile)}
             private = {k: result.pop(k, {}) for k in (adapter.UNIT_SECONDS, adapter.SKILL_PETS)}
             self._cache_put(key, result, private)
             return result
