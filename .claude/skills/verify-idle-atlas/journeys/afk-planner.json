@@ -36,6 +36,34 @@
       }
     },
     {
+      "note": "session details: actual time, input depletion and action comparison",
+      "expectVisible": {
+        "text": "Actual AFK Time",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Input depletion",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "heading",
+        "name": "Compare actions",
+        "exact": true
+      }
+    },
+    {
+      "expectVisible": {
+        "role": "columnheader",
+        "name": "End XP",
+        "exact": true
+      }
+    },
+    {
       "note": "the offline cap",
       "click": {
         "role": "button",

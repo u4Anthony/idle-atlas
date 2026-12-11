@@ -181,7 +181,9 @@ export function useMelvorLiveSync({ onProfileUpdate, enabled = true }) {
       const res = await fetch(`/api/melvor/afk?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to simulate the AFK session');
+        const error = new Error(data.error || 'Failed to simulate the AFK session');
+        error.code = data.code;
+        throw error;
       }
       return data;
     },
