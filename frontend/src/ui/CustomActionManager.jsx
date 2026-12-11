@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
+import HelpTooltip from './HelpTooltip.jsx';
 
 const blankRecipe = (skill) => ({
   name: '',
@@ -128,7 +129,15 @@ function CustomActionManager({ customActions, setState, skills = [], items = {},
     <div className="space-y-4">
       <form onSubmit={addCustomAction} className="bg-[#131a26] border border-slate-800 rounded-2xl p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-bold text-white">Add Custom Action / Early Access Hotfix Override</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold text-white">Add Custom Action / Early Access Hotfix Override</h3>
+            <HelpTooltip label="What are custom actions?">
+              Use these manual recipe cards for actions missing after a game update or for what-if tests.
+              Inputs and outputs are per completion; direct GP is coins awarded before selling outputs.
+              Custom actions are saved only in Idle Atlas, never written to your save, and do not replace
+              an existing action.
+            </HelpTooltip>
+          </div>
           <p className="mt-1 text-xs text-slate-400">
             Describe one completion of the action, then add any items it consumes or produces.
           </p>
