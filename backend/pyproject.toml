@@ -7,6 +7,8 @@ name = "idle-atlas-backend"
 version = "0.1.0"
 description = "Idle Atlas API: save discovery, live-save events and melvor2sim commands"
 requires-python = ">=3.10"
+license = "LicenseRef-Proprietary"
+classifiers = ["Private :: Do Not Upload"]
 # melvor2sim is installed from ./engine next to this package: pip install -e ./engine -e "./backend[test]"
 dependencies = ["melvor2sim", "fastapi>=0.115", "uvicorn>=0.30"]
 
