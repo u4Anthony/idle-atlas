@@ -44,3 +44,9 @@ The backend keeps one simulator loaded. When the app asks about a save that chan
 ## Development notes
 
 See AGENTS.md for repository commands, code conventions, and contribution guidance. Keep save files, generated game data, and machine-specific settings out of commits.
+
+## Donations and license
+
+Set `VITE_STRIPE_DONATE_URL` to a Stripe Payment Link before building to override the default footer donation link. The link must use `https://buy.stripe.com/...` or `https://donate.stripe.com/...`; when it is unset or invalid, the app uses its configured project link. No payment data is handled by Idle Atlas.
+
+Idle Atlas is proprietary software owned by Unfortunate Studios LLC. See [LICENSE](LICENSE). The bundled melvor2sim engine remains MIT-licensed under `engine/melvor2sim/LICENSE`.

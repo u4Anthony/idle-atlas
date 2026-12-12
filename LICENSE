@@ -1,0 +1,16 @@
+PROPRIETARY LICENSE
+
+Copyright (c) 2026 Unfortunate Studios LLC. All rights reserved.
+
+This software and its source code are the proprietary property of Unfortunate Studios LLC.
+No permission is granted to copy, reproduce, modify, merge, publish, distribute, sublicense,
+rent, sell, or create derivative works from any part of this software or its source code,
+except as expressly authorized in writing by Unfortunate Studios LLC.
+
+Access to a hosted instance of Idle Atlas does not grant any rights to its source code.
+
+THIRD-PARTY COMPONENTS
+
+The bundled melvor2sim engine in engine/melvor2sim is a fork of an MIT-licensed project and
+remains subject to its own license. See engine/melvor2sim/LICENSE for the full MIT license
+and copyright notice.
