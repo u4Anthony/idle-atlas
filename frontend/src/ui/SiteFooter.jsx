@@ -1,7 +1,9 @@
 import { Heart } from 'lucide-react';
-import stripePaymentLink from './stripePaymentLink.js';
+import stripePaymentLink, { DEFAULT_STRIPE_PAYMENT_LINK } from './stripePaymentLink.js';
 
-export default function SiteFooter({ donateUrl = import.meta.env.VITE_STRIPE_DONATE_URL }) {
+export default function SiteFooter({
+  donateUrl = import.meta.env.VITE_STRIPE_DONATE_URL || DEFAULT_STRIPE_PAYMENT_LINK,
+}) {
   const paymentLink = stripePaymentLink(donateUrl);
 
   return (
