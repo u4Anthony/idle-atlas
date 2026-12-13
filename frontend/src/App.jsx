@@ -314,9 +314,9 @@ export default function App() {
             <img
               src="/brand/idle-atlas-logo_nobg.svg"
               alt=""
-              width={40}
-              height={40}
-              className="h-10 w-10 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
+              width={64}
+              height={64}
+              className="h-16 w-16 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
             />
             <div>
               <h1 className="text-base sm:text-lg font-semibold tracking-tight text-white flex items-center gap-2">
