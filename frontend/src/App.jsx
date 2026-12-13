@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Sparkles,
   Coins,
   Clock,
   Shield,
@@ -312,9 +311,13 @@ export default function App() {
             >
               {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
-              <Sparkles size={19} className="text-slate-950" />
-            </div>
+            <img
+              src="/brand/idle-atlas-logo.png"
+              alt=""
+              width={40}
+              height={40}
+              className="h-10 w-10 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
+            />
             <div>
               <h1 className="text-base sm:text-lg font-semibold tracking-tight text-white flex items-center gap-2">
                 <span className="font-serif">Idle Atlas</span>
