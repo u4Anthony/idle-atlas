@@ -23,7 +23,7 @@ from . import paths
 TABLES = paths.TABLES
 OUT = paths.SAVE
 NS = "MelvorBase:"
-SUPPORTED_VERSIONS = {31, 32}
+SUPPORTED_VERSIONS = {31, 32, 33}
 
 
 def short(i):
@@ -376,6 +376,7 @@ def d_bank(r, version=31):
         if version >= 32:
             r.bool()  # additional per-tab flag introduced in save v32
         tabs.append({"label": label, "stacks": stacks})
+    # v33 appends an item-to-tab assignment section after the tabs; the app reads the tabs directly.
     return tabs
 
 

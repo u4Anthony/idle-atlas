@@ -12,7 +12,8 @@ other upstream commit matched more files.
 
 ## Local changes
 
-- `read_save.py`: reads save version 32 (an extra per-tab flag in the bank) as well as 31.
+- `read_save.py`: reads save versions 31, 32 (an extra per-tab flag in the bank) and 33 (the same tab
+  layout plus a trailing item-to-tab assignment section that the app does not need).
 - `unpack_melvor.py`: accepts a bare `.pck` pack (a file that starts with `GDPC`).
 - `calculator.py`, `planner.py`: shop orders with item costs become gated conversion steps, and route stages check
   their GP spend against the balance.
