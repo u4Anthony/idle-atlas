@@ -312,7 +312,7 @@ export default function App() {
               {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
             <img
-              src="/brand/idle-atlas-logo.png"
+              src="/brand/idle-atlas-logo_nobg.svg"
               alt=""
               width={40}
               height={40}
